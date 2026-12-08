@@ -5,7 +5,7 @@
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{tabularx}
-\usepackage{xurl}
+\usepackage[hyphens]{url}
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
 \usepackage{natbib}
@@ -23,15 +23,15 @@
 \maketitle
 
 \begin{abstract}
-\noindent Over the real numbers, the set of network parameters at which backpropagation through a ReLU depends on the proxy derivative $s=\mathrm{ReLU}'(0)\in\{0,0.5,1\}$ has Lebesgue measure zero. On IEEE-754 grids, rounding and subtractive cancellation thicken that set into one of positive discrete volume. We measure (a) how often single-step backpropagation lands in this non-differentiable bifurcation zone and (b) how far coupled SGD trajectories diverge on a plain MLP, an on-highway residual network, and an inside-branch Pre-Norm residual FFN block, across FP64, FP32, FP16, and BF16, with LayerNorm versus RMSNorm, on MNIST with vanilla SGD ($\eta=0.01$, batch size 128). Exact-zero collisions rise as the mantissa narrows: BF16 ($\hat p_0=2.99\times10^{-5}$) exceeds FP16 ($3.80\times10^{-6}$), which exceeds FP32 ($2.54\times10^{-9}$) and FP64 ($0$), despite BF16 sharing FP32's exponent range. LayerNorm concentrates pre-activation mass near zero relative to RMSNorm, and mean subtraction keeps the exact-zero rate high even when additive bias is removed. An inside-branch Pre-Norm residual branch whose skip path avoids the kink resists bifurcation far longer than an on-highway residual ReLU. GELU ($\mathrm{GELU}'(0)=0.5$) directionally outperforms ReLU at $s=0.5$ across all six precision $\times$ norm cells (lower loss total variation, higher test accuracy), but with $R=5$ paired seeds the minimum possible paired Wilcoxon $p$-value is $0.0625$, so H4 is underpowered to reject $H_0$ at $\alpha=0.05$. The NeurIPS 2021 baseline reproduction does not recover the published $\sim$35--45\% FP32 bifurcation proportion (we measure $0.025$ in Experiment 1 and $0.06$ in the Stage-2 Monte Carlo cell); this discrepancy is documented rather than tuned away.
+\noindent Over the real numbers, the set of network parameters at which backpropagation through a ReLU depends on the proxy derivative $s=\mathrm{ReLU}'(0)\in\{0,0.5,1\}$ has Lebesgue measure zero. On IEEE-754 grids, rounding and subtractive cancellation thicken that set into one of positive discrete volume. We measure (a) how often single-step backpropagation lands in this non-differentiable bifurcation zone across FP64, FP32, FP16, and BF16 (Experiment 1, with NoNorm, BatchNorm1d, LayerNorm, and RMSNorm) and (b) how far coupled SGD trajectories diverge on a plain MLP, an on-highway residual network, and an inside-branch Pre-Norm residual FFN block across FP64, FP32, and BF16 (Experiment 2, no FP16) plus multi-epoch training across FP32 and BF16 (Experiment 3), on MNIST with vanilla SGD ($\eta=0.01$, batch size 128). On an RTX 4060 GPU with additive biases enabled under NoNorm, exact-zero collisions rise as the mantissa narrows: BF16 ($\hat p_0=2.99\times10^{-5}$) exceeds FP16 ($3.80\times10^{-6}$), which exceeds FP32 ($2.54\times10^{-9}$) and FP64 ($0$). However, this ordering has two critical qualifiers: first, when biases are removed, BF16 $>$ FP16 reverses for NoNorm ($1.32\times10^{-8}$ vs.\ $6.92\times10^{-8}$) and RMSNorm ($1.83\times10^{-8}$ vs.\ $4.58\times10^{-8}$) while holding for LayerNorm and BatchNorm1d; second, a cross-hardware audit (RTX 4060, Colab T4, and CPU) reveals that NoNorm/RMSNorm exact zeros are kernel-dependent (3.70/batch in BF16 on RTX 4060 vs.\ 0 on CPU and T4), whereas LayerNorm centering zeros reproduce across all three devices (11.7--12.9/batch in BF16). In FP16 and BF16, LayerNorm raises $\hat p_0$ relative to RMSNorm even without bias (reversing in FP32), and BatchNorm1d yields the highest exact-zero rate overall ($1.33\times10^{-3}$ in BF16). Contrary to our initial hypothesis, neither LayerNorm nor RMSNorm improves absolute test accuracy over unnormalized networks for ReLU (e.g., FP32 ReLU: 97.10\% NoNorm vs.\ 97.00\% LayerNorm and 97.01\% RMSNorm), improving accuracy only for BF16 GELU. An inside-branch Pre-Norm residual block resists median bifurcation ($k^\star=201$, though 2--3/10 BF16 seeds diverge) far longer than an on-highway residual ReLU (10/10 split at $k^\star=1$); without LayerNorm, however, its diverging-seed rate matches the plain MLP (3/10 vs.\ 2--3/10), so resistance under LayerNorm reflects both Pre-Norm placement and the identity skip. GELU ($\mathrm{GELU}'(0)=0.5$) achieves strictly lower loss total variation $\mathrm{TV}_\ell$ than ReLU at $s=0.5$ in 5/5 paired seeds across all six precision $\times$ norm cells (exact two-sided paired Wilcoxon $p=0.0625$ each), providing unanimous directional support that remains underpowered to reject $H_0$ at $\alpha=0.05$ with $R=5$ seeds. The NeurIPS 2021 baseline reproduction does not recover the published $\sim$35--45\% FP32 bifurcation proportion (we measure $0.025$ in Experiment 1 and $0.06$ in the CPU baseline Monte Carlo cell); this discrepancy is documented rather than tuned away.
 \end{abstract}
 
 \section{Introduction}\label{sec:introduction}
-Automatic differentiation computes a valid Clarke subgradient at a ReLU kink only under restrictive conditions. \citet{park2024whatadcomputes} (Theorem 1) show this holds when minibatch size $B=1$ and all non-differentiable neurons possess distinct bias parameters; Theorem 4 extends the result to arbitrary minibatch size $B\ge 1$ with distinct biases and a consistent convex-combination weight $\lambda_l\in[0,1]$, which ReLU with $s\in[0,1]$ satisfies. Over the reals, the bifurcation zone---parameters where backpropagation depends on $s=\mathrm{ReLU}'(0)$---has Lebesgue measure zero \citep{bertoin2021relu,bolte2021conservative}. On discrete IEEE-754 floating-point grids, however, rounding and subtractive cancellation create exact zeros $z=\mathtt{0.0}$, giving the bifurcation zone positive discrete volume. BF16 is of particular interest: it pairs FP32's 8-bit exponent with only a 7-bit mantissa, so subtractive cancellation can hit exact zero more often than FP16 despite FP16's wider mantissa.
+Automatic differentiation computes a valid Clarke subgradient at a ReLU kink only under restrictive conditions. \citet{park2024whatadcomputes} (Theorem 1) show this holds when minibatch size $B=1$ and all non-differentiable neurons possess distinct bias parameters; Theorem 4 extends the result to arbitrary minibatch size $B\ge 1$ with distinct biases and a consistent convex-combination weight $\lambda_l\in[0,1]$, which ReLU with $s\in[0,1]$ satisfies. Over the reals, the bifurcation zone---parameters where backpropagation depends on $s=\mathrm{ReLU}'(0)$---has Lebesgue measure zero \citep{bertoin2021relu,bolte2021conservative}. On discrete IEEE-754 floating-point grids, however, rounding and subtractive cancellation create exact zeros $z=\mathtt{0.0}$, giving the bifurcation zone positive discrete volume. BF16 is of particular interest: it pairs FP32's 8-bit exponent with only a 7-bit mantissa, so subtractive cancellation can hit exact zero more often than FP16 despite FP16's wider mantissa when biases or centering are present, though as we show, uncentered GEMM zeros also depend strongly on hardware kernel execution.
 
-This study measures (a) how often single-step backpropagation lands in the bifurcation zone and (b) how far coupled SGD trajectories diverge on a plain MLP, an on-highway residual network, and an inside-branch Pre-Norm residual FFN block, across four precisions, two normalizations, bias on/off, and three proxy slopes $s\in\{0,0.5,1\}$, using MNIST and vanilla SGD throughout. We test four hypotheses (H1--H4):
+This study measures (a) how often single-step backpropagation lands in the bifurcation zone across four precisions (FP64, FP32, FP16, BF16), four normalization settings (NoNorm, BatchNorm1d, LayerNorm, RMSNorm), and bias on/off (Experiment 1, plus a three-device hardware audit across RTX 4060, Colab T4, and CPU), and (b) how far coupled SGD trajectories diverge on a plain MLP, an on-highway residual network, and an inside-branch Pre-Norm residual FFN block across three precisions (FP64, FP32, BF16; no FP16) with NoNorm, LayerNorm, and RMSNorm (Experiment 2), followed by 10-epoch training across FP32 and BF16 comparing ReLU ($s\in\{0,0.5,1\}$) and GELU (Experiment 3), using MNIST and vanilla SGD throughout. We test four hypotheses (H1--H4), summarized in Table~\ref{tab:hypotheses}.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \begin{tabular}{l p{0.82\textwidth}}
 \toprule
@@ -45,7 +45,7 @@ H4 & GELU ($\mathrm{GELU}'(0)=0.5$) yields lower step-to-step loss variation tha
 \label{tab:hypotheses}
 \end{table}
 
-The manuscript is organized as follows. Section 2 surveys related work on nonsmooth automatic differentiation, finite-precision AD pitfalls, and low-precision normalization. Section 3 formalizes the mathematical foundations: IEEE-754 bit layouts, the Clarke subdifferential, LayerNorm versus RMSNorm Jacobians, residual topologies, and $\mathrm{GELU}'(0)=0.5$. Section 4 describes the experimental methodology, measurement rules, estimators, and determinism controls. Section 5 presents results across four experiments (Experiments 0--3) plus a baseline reproduction check. Section 6 discusses mechanisms, Section 7 states limitations, Section 8 concludes, and Section 9 gives a reproducibility statement.
+The manuscript is organized as follows. Section 2 surveys related work on nonsmooth automatic differentiation, finite-precision AD pitfalls, and low-precision normalization. Section 3 formalizes the mathematical foundations: IEEE-754 bit layouts, the Clarke subdifferential, LayerNorm versus RMSNorm Jacobians, residual topologies, and $\mathrm{GELU}'(0)=0.5$. Section 4 describes the experimental methodology, measurement rules, estimators, and determinism controls. Section 5 presents results across four experiments (Experiments 0--3), a cross-hardware exact-zero audit, and a baseline reproduction check. Section 6 discusses mechanisms, Section 7 states limitations, Section 8 concludes, and Section 9 gives a reproducibility statement.
 
 \section{Related Work}\label{sec:related-work}
 
@@ -53,7 +53,7 @@ The manuscript is organized as follows. Section 2 surveys related work on nonsmo
 
 \textbf{Finite-precision AD pitfalls.} \citet{bertoin2021relu} first demonstrated numerically that the proxy slope $\mathrm{ReLU}'(0)$ influences MNIST backpropagation, reporting a $\sim$40\% FP32 bifurcation weight proportion; their erratum corrects a chain-rule implementation bug while stating the proportions are unchanged. \citet{hueckelheim2023pitfalls} survey AD pitfalls, framing low-precision ReLU differentiation as the intersection of control-flow branch, chaotic dynamics, and discrete-representation pitfalls. \citet{yang2023nablafuzz} present $\nabla$Fuzz, a differential tester that exposes AD discrepancies triggered by non-differentiable kinks and finite-precision rounding. \citet{martorella2023re} independently confirm the MNIST MLP trajectory bifurcation and Monte Carlo volume benchmarks.
 
-\textbf{Normalization and activations in low precision.} \citet{ba2016layernorm} introduce LayerNorm; \citet{zhang2019rmsnorm} introduce RMSNorm, which performs strictly positive scaling without mean subtraction. \citet{hendrycks2016gelu} introduce GELU, whose derivative at zero is $0.5$ continuously. \citet{salmani2024slanc} show that explicit control of normalization reductions matters in low-precision Transformers, motivating our explicit norm modules.
+\textbf{Normalization and activations in low precision.} \citet{ioffe2015batchnorm} introduce Batch Normalization; \citet{ba2016layernorm} introduce LayerNorm; \citet{zhang2019rmsnorm} introduce RMSNorm, which performs strictly positive scaling without mean subtraction. \citet{hendrycks2016gelu} introduce GELU, whose derivative at zero is $0.5$ continuously. \citet{salmani2024slanc} show that explicit control of normalization reductions matters in low-precision Transformers, motivating our explicit norm modules.
 
 \section{Mathematical Foundations}\label{sec:foundations}
 
@@ -61,15 +61,15 @@ The manuscript is organized as follows. Section 2 surveys related work on nonsmo
 IEEE-754 binary formats are characterized by exponent bits $e$ and mantissa (precision) bits $p$:
 \begin{equation}
 \begin{array}{c|cc|c|c}
-\text{Format} & e & p & \varepsilon_{\text{mach}} & \text{exponent range} \\
+\text{Format} & e & p & \varepsilon_{\text{mach}} & \text{approx.\ normal magnitude range} \\
 \hline
-\text{FP64} & 11 & 52 & 2^{-52} & \approx[\pm 10^{\pm308}]\\
-\text{FP32} & 8 & 23 & 2^{-23} & \approx[\pm 10^{\pm38}]\\
-\text{FP16} & 5 & 10 & 2^{-10} & \approx[\pm 10^{\pm5}]\\
-\text{BF16} & 8 & 7  & 2^{-7}  & \approx[\pm 10^{\pm38}]
+\text{FP64} & 11 & 52 & 2^{-52} & [2.23\times 10^{-308},\, 1.80\times 10^{308}]\\
+\text{FP32} & 8 & 23 & 2^{-23} & [1.18\times 10^{-38},\, 3.40\times 10^{38}]\\
+\text{FP16} & 5 & 10 & 2^{-10} & [6.10\times 10^{-5},\, 6.55\times 10^{4}]\\
+\text{BF16} & 8 & 7  & 2^{-7}  & [1.18\times 10^{-38},\, 3.39\times 10^{38}]
 \end{array}
 \end{equation}
-BF16 shares FP32's 8-bit exponent range but has only a 7-bit mantissa. Subtractive cancellation $w^\top x + b = \mathtt{0.0}$ can therefore hit exact zero more often in BF16 than FP16 despite FP16's wider mantissa, because BF16's exponent range matches FP32 while its cancellation resolution is $2^3=8\times$ coarser ($2^{-7}$ vs $2^{-10}$).
+BF16 shares FP32's 8-bit exponent range but has only a 7-bit mantissa. Subtractive cancellation $w^\top x + b = \mathtt{0.0}$ can therefore hit exact zero more often in BF16 than FP16 despite FP16's wider mantissa because BF16's cancellation resolution is $2^3=8\times$ coarser ($2^{-7}$ vs.\ $2^{-10}$). As an untested hypothesis for the bias-off reversal observed in Section~\ref{sec:exp1}, when additive bias is absent and dot products become small, FP16's narrower 5-bit exponent range may underflow to exact zero more readily than BF16's 8-bit exponent range.
 
 \subsection{Clarke subdifferential and bifurcation zone}
 For $f_s(x)=\mathrm{ReLU}(x)+s(\mathrm{ReLU}(-x)-\mathrm{ReLU}(x)+x)$, the proxy derivative is
@@ -84,9 +84,11 @@ At $x=0$, Clarke's subdifferential is $\partial_C\mathrm{ReLU}(0)=[0,1]$, so any
 
 \subsection{Exact-zero rate and bifurcation estimators}
 Let $g_s(\theta^{(m)};B_q)$ be the mean per-example backpropagation gradient for initialization $m$ and minibatch $q$. The exact-zero rate, bifurcation weight proportion, and bifurcation batch proportion are
+\begin{equation}
+\hat p_0 = \frac{1}{N_{\mathrm{total}}}\sum_{m=1}^{M}\sum_{q=1}^{Q}\sum_{l,b,i} \mathbf{1}\bigl(z^{(m,q)}_{l,b,i}=\mathtt{0.0}\bigr),
+\quad N_{\mathrm{total}}=M Q\sum_l B\cdot d_l,
+\end{equation}
 \begin{align}
-\hat p_0 &= \frac{1}{N_{\mathrm{total}}}\sum \mathbf{1}(z_{l,b,i}=\mathtt{0.0}),
-\quad N_{\mathrm{total}}=\sum_l B\cdot d_l,\\
 \hat V_{0,s} &= \frac{1}{M}\sum_{m=1}^{M}\mathbf{1}\{\exists q:\ g_s\neq g_0\},&
 \varepsilon_{\mathrm{Hoeff}} &= \sqrt{\frac{\ln(40)}{2M}}\approx0.0960,\\
 \hat B_{0,s} &= \frac{1}{MQ}\sum_{m=1}^{M}\sum_{q=1}^{Q}\mathbf{1}\{g_s\neq g_0\},&
@@ -98,7 +100,7 @@ with $M=200$, $Q=100$. Gradient equality is decided by \texttt{torch.equal} on n
 \]
 
 \subsection{LayerNorm versus RMSNorm Jacobians}
-LayerNorm computes $\hat x_i=(x_i-\mu)/\sqrt{\sigma^2+\varepsilon}$ with mean subtraction $\mu=\frac1d\sum_j x_j$. The subtraction $(x_i-\mu)$ can cancel to exact zero in finite precision, concentrating pre-activation mass at the kink. RMSNorm computes $\bar x_i=x_i/\mathrm{RMS}(x)$---strictly positive scaling with no mean subtraction---so it cannot generate zeros through centering. Both reduce in the input dtype ($\texttt{keep\_native\_dtype}=\text{True}$, $\varepsilon=10^{-5}$).
+LayerNorm computes $\hat x_i=(x_i-\mu)/\sqrt{\sigma^2+\varepsilon}$ with mean subtraction $\mu=\frac1d\sum_j x_j$. The subtraction $(x_i-\mu)$ can cancel to exact zero in finite precision, concentrating pre-activation mass at the kink. RMSNorm computes $\bar x_i=x_i/\mathrm{RMS}(x)$---strictly positive scaling with no mean subtraction---so it cannot generate zeros through centering. Both reduce in the input dtype ($\texttt{keep\_native\_dtype}=\text{True}$, $\varepsilon=10^{-5}$). In Experiment 1 we also include BatchNorm1d, which likewise subtracts batch means and can generate exact zeros through centering.
 
 \subsection{Residual topologies}
 With width $d=256$ and three hidden blocks:
@@ -115,11 +117,11 @@ The corresponding Jacobians with respect to the block input $a_{l-1}$ are:
 \text{A:}\quad&
 J_A=\mathrm{diag}(\mathrm{ReLU}'_s(z_l))\,J_{\mathrm{Norm}}(W_la_{l-1}+b_l)\,W_l,\\
 \text{B:}\quad&
-J_B=\mathrm{diag}(\mathrm{ReLU}'_s(z_l^{\mathrm{res}}))\bigl(I_d+W_{l,2}\mathrm{diag}(\mathrm{ReLU}'_s(z_1))J_{\mathrm{Norm}}(W_{l,1}a_{l-1}+b_{l,1})W_{l,1}\bigr),\\
+J_B=\mathrm{diag}(\mathrm{ReLU}'_s(z_l^{\mathrm{res}}))\bigl(I_d+W_{l,2}\mathrm{diag}(\mathrm{ReLU}'_s(z_1^{(B)}))J_{\mathrm{Norm}}(W_{l,1}a_{l-1}+b_{l,1})W_{l,1}\bigr),\\
 \text{C:}\quad&
-J_C=I_d+W_{l,2}\mathrm{diag}(\mathrm{ReLU}'_s(z_1))W_{l,1}J_{\mathrm{Norm}}(a_{l-1}),
+J_C=I_d+W_{l,2}\mathrm{diag}(\mathrm{ReLU}'_s(z_1^{(C)}))W_{l,1}J_{\mathrm{Norm}}(a_{l-1}),
 \end{align}
-where $z_l=\mathrm{Norm}_l(W_la_{l-1}+b_l)$, $z_l^{\mathrm{res}}=a_{l-1}+W_{l,2}\mathrm{ReLU}_s(z_1)$, $z_1^{(B)}=\mathrm{Norm}_l(W_{l,1}a_{l-1}+b_{l,1})$ for Topology B, $z_1^{(C)}=W_{l,1}\mathrm{Norm}_l(a_{l-1})+b_{l,1}$ for Topology C, and $J_{\mathrm{Norm}}$ is the Jacobian of the normalization. Topology C's identity skip $I_d$ bypasses the kink entirely, so its Jacobian always contains an identity term that preserves gradient flow even when the ReLU pre-activation is exactly zero. Topology B places the second ReLU directly on the residual sum, so its Jacobian contains the product $\mathrm{diag}(\mathrm{ReLU}'_s(z_l^{\mathrm{res}}))W_{l,2}\mathrm{diag}(\mathrm{ReLU}'_s(z_1))J_{\mathrm{Norm}}(W_{l,1}a_{l-1}+b_{l,1})W_{l,1}$, which can vanish when either ReLU pre-activation hits exactly zero.
+where $z_l=\mathrm{Norm}_l(W_la_{l-1}+b_l)$, $z_l^{\mathrm{res}}=a_{l-1}+W_{l,2}\mathrm{ReLU}_s(z_1^{(B)})$, $z_1^{(B)}=\mathrm{Norm}_l(W_{l,1}a_{l-1}+b_{l,1})$ for Topology B, $z_1^{(C)}=W_{l,1}\mathrm{Norm}_l(a_{l-1})+b_{l,1}$ for Topology C, and $J_{\mathrm{Norm}}$ is the Jacobian of the normalization. Topology C's identity skip $I_d$ bypasses the kink entirely, so its Jacobian always contains an ungated identity term that preserves gradient flow even when $z_1^{(C)}$ hits exact zero. By contrast, Topology B places the second ReLU directly on the residual sum, so $\mathrm{diag}(\mathrm{ReLU}'_s(z_l^{\mathrm{res}}))$ multiplies the entire block Jacobian---including the identity skip $I_d$---allowing an exact zero in $z_l^{\mathrm{res}}$ to make the skip path itself $s$-dependent (or vanish at $s=0$). Note also that Topology C applies normalization before $W_{l,1}$ (Pre-Norm), whereas Topologies A and B apply normalization immediately before ReLU.
 
 \subsection{GELU}
 GELU$(x)=x\Phi(x)$ where $\Phi$ is the standard Gaussian CDF. Its derivative at zero is $\mathrm{GELU}'(0)=0.5$ continuously, eliminating proxy-derivative ambiguity.
@@ -132,11 +134,11 @@ GELU$(x)=x\Phi(x)$ where $\Phi$ is the standard Gaussian CDF. Its derivative at 
 
 \textbf{Normalization.} Explicit LayerNorm, RMSNorm, and BatchNorm1d reduce in the input dtype ($\varepsilon=10^{-5}$), with \texttt{keep\_native\_dtype}=true. \texttt{with\_bias\_and\_shift}=true enables linear biases and norm shift $\beta$, leaving scales learnable; false removes linear biases and sets $\beta=0$. RMSNorm has no shift; under false its learnable scale is removed as well.
 
-\textbf{Determinism.} Python, NumPy, and PyTorch seeded; seeded \texttt{DataLoader} generator; \texttt{torch.use\_deterministic\_algorithms(True)} where supported. A pair of $s=0$ models sharing $\theta_0$ and identical batches is the determinism control: their L1 distance must stay $0$ at every step.
+\textbf{Determinism.} Python, NumPy, and PyTorch seeded; seeded \texttt{DataLoader} generator; \texttt{torch.use\_deterministic\_algorithms(True)} where supported (with TF32 disabled when CUDA is available; \texttt{allow\_bf16\_reduced\_precision\_reduction} and \texttt{allow\_fp16\_reduced\_precision\_reduction} remain at their PyTorch default \texttt{True}). A pair of $s=0$ models sharing $\theta_0$ and identical batches is the determinism control: their L1 distance must stay $0$ at every step.
 
 \textbf{Custom operator.} \texttt{ProxyReLU} is a \texttt{torch.autograd.Function}: forward $\max(0,x)$, backward multiplies the upstream gradient by $s$ only where the saved pre-activation compares equal to zero in its native dtype, by $1$ for $x>0$, and by $0$ for $x<0$.
 
-\textbf{Metrics.} Exact-zero rate $\hat p_0$, bifurcation weight/batch proportions $\hat V_{0,s}$/$\hat B_{0,s}$ with Hoeffding/McDiarmid radii, conditional relative $\ell_2$ discrepancy $\delta_{\mathrm{rel}}$ quartiles, gradient-norm ratio quartiles, layerwise gradient cosines, near-zero histogram of $\log_{10}|z|$ (bins at $-12,-8,-5,-3,-1$, exact zeros in their own bin), first bifurcation step $k^\star(s)=\inf\{k\ge1:\|\theta_{k,s}-\theta_{k,0}\|_1>0\}$ (or $K+1=201$ if never split), coupled L1/L2 trajectory distances, loss total variation $\mathrm{TV}_\ell=\frac1{K-1}\sum_{k=2}^K|\ell_k-\ell_{k-1}|$, and paired Wilcoxon signed-rank tests against $s=0$.
+\textbf{Metrics.} We report exact-zero rate $\hat p_0$, bifurcation weight/batch proportions $\hat V_{0,s}$/$\hat B_{0,s}$ with Hoeffding/McDiarmid radii, conditional relative $\ell_2$ discrepancy $\delta_{\mathrm{rel}}$ quartiles, overall median gradient cosine, near-zero histogram of $\log_{10}|z|$ (bins at $-12,-8,-5,-3,-1$, exact zeros in their own bin), censored first bifurcation step $k^\star(s)=\inf\{k\ge1:\|\theta_{k,s}-\theta_{k,0}\|_1>0\}$ (or $K+1=201$ if never split), coupled L1 trajectory distance $D_1^{(k)}$, loss total variation $\mathrm{TV}_\ell=\frac1{K-1}\sum_{k=2}^K|\ell_k-\ell_{k-1}|$, and paired Wilcoxon signed-rank tests (computed directly from per-run rows on both test accuracy vs.\ $s=0$ and $\mathrm{TV}_\ell$ vs.\ $s=0$ and $s=0.5$). Additional diagnostics (gradient-norm ratio quartiles, layerwise gradient cosines, and coupled L2 distances) are logged in the raw CSVs.
 
 \textbf{Statistical power.} With $R=5$ paired seeds, the minimum mathematically possible two-sided Wilcoxon signed-rank $p$-value is $2\cdot(1/2)^5=0.0625$, attained when one activation outperforms the other on all $5/5$ seeds. Thus $p=0.0625$ indicates directional consistency across all seeds but is underpowered to reject $H_0$ at $\alpha=0.05$.
 
@@ -145,7 +147,7 @@ GELU$(x)=x\Phi(x)$ where $\Phi$ is the standard Gaussian CDF. Its derivative at 
 \subsection{Experiment 0 --- operator audit}\label{sec:exp0}
 \texttt{ProxyReLU} was probed on $x=[-2,-10^{-7},-0.0,+0.0,+10^{-7},+2]$ in FP64, FP32, FP16, BF16 at $s\in\{0,0.25,0.5,0.75,1\}$. The backward gradient equals $[0,0,s,s,1,1]$ in all four dtypes for both signed zeros ($\mathtt{-0.0}$ and $\mathtt{+0.0}$). The probe passes for every listed slope in every dtype. On $10^6$ nonzero draws from $\mathcal{U}[-5,5]$ in FP32 and BF16, the Bertoin emulation $f_s$ matched \texttt{ProxyReLU} with forward error $0$ and gradient-mismatch fraction $0$ (the extra term cancels exactly on this range). A one-hidden-layer $s=0$ twin ran $20$ identical SGD steps at L1 distance $0$. All tests pass. See Table~\ref{tab:exp0}.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \small
 \input{tables/table1}
@@ -159,45 +161,66 @@ GELU$(x)=x\Phi(x)$ where $\Phi$ is the standard Gaussian CDF. Its derivative at 
 \end{table}
 
 \subsection{Experiment 1 --- static Monte Carlo bifurcation volume}\label{sec:exp1}
-The Stage-2 MLP ($784\times256\times256\times256\times10$, $P=335{,}114$ with biases) was crossed with precision $\in\{\text{FP64, FP32, FP16, BF16}\}$, norm $\in\{\text{NoNorm, BatchNorm1d, LayerNorm, RMSNorm}\}$, bias on/off, and slope $s\in\{0.5,1.0\}$ differenced against $s=0$, with $M=200$ initializations and $Q=100$ minibatches of $128$---32 cells $\times$ 2 slopes $=64$ rows. Every cell ran with no failures and no upcasting. See Table~\ref{tab:exp1}.
+The baseline MLP ($784\times256\times256\times256\times10$, $P=335{,}114$ with biases) was crossed with precision $\in\{\text{FP64, FP32, FP16, BF16}\}$, norm $\in\{\text{NoNorm, BatchNorm1d, LayerNorm, RMSNorm}\}$, bias on/off, and slope $s\in\{0.5,1.0\}$ differenced against $s=0$, with $M=200$ initializations and $Q=100$ minibatches of $128$---32 cells $\times$ 2 slopes $=64$ rows (executed on an RTX 4060 GPU). Every cell ran with no failures and no upcasting. See Table~\ref{tab:exp1}.
 
 \textbf{Key cells (bias on, $s=1$ vs $s=0$):}
 \begin{itemize}
 \item FP64 NoNorm: $\hat p_0=0$, $\hat V=0$, $\hat B=0$.
 \item FP32 NoNorm: $\hat p_0=2.54\times10^{-9}$, $\hat V=0.025$ ($5/200$), $\hat B=0.00025$ ($5/20000$).
-\item FP32 NoNorm bias off: $\hat p_0=1.17\times10^{-8}$, $\hat V=0.11$.
-\item FP16 NoNorm bias on: $\hat p_0=3.80\times10^{-6}$, $\hat V=1.0$, $\hat B=0.3133$.
-\item BF16 NoNorm bias on: $\hat p_0=2.99\times10^{-5}$, $\hat V=1.0$, $\hat B=0.9436$.
-\item BF16 BatchNorm1d bias on: $\hat p_0=1.33\times10^{-3}$, $\hat V=1.0$, $\hat B=1.0$.
-\item BF16 LayerNorm bias on: $\hat p_0=1.12\times10^{-4}$, $\hat V=1.0$, $\hat B=0.9999$.
-\item BF16 RMSNorm bias on: $\hat p_0=2.99\times10^{-5}$, $\hat V=1.0$, $\hat B=0.9436$.
+\item FP16 NoNorm: $\hat p_0=3.80\times10^{-6}$, $\hat V=1.0$, $\hat B=0.3133$.
+\item BF16 NoNorm: $\hat p_0=2.99\times10^{-5}$, $\hat V=1.0$, $\hat B=0.9436$.
+\item BF16 BatchNorm1d: $\hat p_0=1.33\times10^{-3}$, $\hat V=1.0$, $\hat B=1.0$.
+\item BF16 LayerNorm: $\hat p_0=1.12\times10^{-4}$, $\hat V=1.0$, $\hat B=0.9999$.
+\item BF16 RMSNorm: $\hat p_0=2.99\times10^{-5}$, $\hat V=1.0$, $\hat B=0.9436$.
 \end{itemize}
 
-\textbf{Bias-on vs bias-off interaction.} Disabling bias sharply reduces $\hat p_0$ in BF16/FP16 NoNorm and RMSNorm---e.g., BF16 NoNorm drops from $2.99\times10^{-5}$ (bias on) to $1.32\times10^{-8}$ (bias off)---whereas LayerNorm remains high ($1.12\times10^{-4}$ bias on vs $1.13\times10^{-4}$ bias off) because mean subtraction $(x_i-\mu)$ generates exact zeros independently of additive bias. This supports H2: LayerNorm's centering, not merely the presence of bias, drives exact-zero collisions.
+\textbf{Bias-on vs.\ bias-off interaction and precision/norm reversals.} Disabling bias sharply reduces $\hat p_0$ in BF16 and FP16 under NoNorm and RMSNorm---for example, BF16 NoNorm drops from $2.99\times10^{-5}$ (bias on) to $1.32\times10^{-8}$ (bias off), and BF16 RMSNorm drops from $2.99\times10^{-5}$ to $1.83\times10^{-8}$. Crucially, this reverses the BF16 $>$ FP16 ordering when biases are removed: under bias off, FP16 exceeds BF16 for both NoNorm ($6.92\times10^{-8}$ vs.\ $1.32\times10^{-8}$; $\hat V=0.505$ vs.\ $0.120$) and RMSNorm ($4.58\times10^{-8}$ vs.\ $1.83\times10^{-8}$; $\hat V=0.370$ vs.\ $0.170$). One plausible (though untested) explanation is that without additive bias, FP16's narrower 5-bit exponent range underflows small dot products to exact zero more often than BF16's 8-bit exponent range. By contrast, LayerNorm ($1.12\times10^{-4}$ bias on vs.\ $1.13\times10^{-4}$ bias off in BF16) and BatchNorm1d ($1.33\times10^{-3}$ in both bias settings in BF16, the highest rate across all tested norms) remain high and preserve BF16 $>$ FP16 because mean subtraction generates exact zeros independently of additive bias. In FP32, two further reversals appear: disabling bias \emph{increases} $\hat p_0$ for NoNorm ($2.54\times10^{-9}\to1.17\times10^{-8}$, $\hat V=0.110$) and RMSNorm ($2.54\times10^{-9}\to1.42\times10^{-8}$, $\hat V=0.135$), and LayerNorm exhibits a \emph{lower} $\hat p_0$ than RMSNorm both with bias on ($2.03\times10^{-9}$ vs.\ $2.54\times10^{-9}$) and with bias off ($1.53\times10^{-9}$ vs.\ $1.42\times10^{-8}$). Thus the LayerNorm $>$ RMSNorm part of H2 holds cleanly in FP16 and BF16, but not in FP32.
 
-\begin{figure}[htbp]
+\textbf{Cross-hardware exact-zero audit (RTX 4060 vs.\ Colab T4 vs.\ CPU).} Experiment 1's RTX 4060 BF16 NoNorm rate ($\hat p_0=2.99\times10^{-5}$) implies $\approx 2.94$ exact zeros per batch ($2.99\times10^{-5}\times 128\times 768$), whereas Experiment 2 on a Colab T4 produced zero step-1 collisions across all 10 seeds for BF16 NoNorm and RMSNorm. To isolate hardware/kernel effects from code or seed differences, we ran a controlled audit (\texttt{run\_hw\_audit.py}, $M=10, Q=10$ for Experiment 1 plus Topology A step-1 across 10 seeds on identical batches) on three devices under PyTorch \texttt{2.14.1+cu130}: RTX 4060 (compute capability 8.9, native BF16), Colab T4 (capability 7.5, emulated BF16), and CPU (oneDNN, single thread). On the same GPU (RTX 4060), Experiment 1 and Experiment 2 step-1 agree within sampling noise (e.g., BF16 NoNorm: 2.69 vs.\ 3.70 zeros/batch; BF16 LayerNorm: 11.56 vs.\ 11.70/batch). Across devices, however, Table~\ref{tab:hw_audit} reveals a sharp split: \emph{centering-driven zeros} (LayerNorm and BatchNorm1d) are hardware-invariant across RTX 4060, T4, and CPU, whereas \emph{GEMM-accumulation zeros} (NoNorm and RMSNorm) appear in BF16 and FP16 only on the RTX 4060 and drop to zero at step 1 on both T4 and CPU (with Experiment 1 BF16 NoNorm collapsing from $2.74\times10^{-5}$ on RTX 4060 to $0$ on T4 and $1.02\times10^{-7}$ on CPU). Consequently, the H1 precision ordering under NoNorm and RMSNorm is kernel-dependent, while the LayerNorm and BatchNorm1d BF16 $>$ FP16 ordering is robust across all three hardware backends.
+
+\begin{table}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{../figures/figure1.pdf}
-\caption{Bifurcation weight ($\hat V_{0,1}$) and batch ($\hat B_{0,1}$) proportion by precision and norm, with 95\% Hoeffding/McDiarmid intervals ($s{=}1$ vs $s{=}0$, bias on). BF16 and FP16 show near-total bifurcation under BatchNorm1d and LayerNorm. (H1, H2)}
+\small
+\begin{tabular}{l l c c c}
+\toprule
+Precision & Norm & RTX 4060 (zeros/batch) & Colab T4 (zeros/batch) & CPU (zeros/batch) \\
+\midrule
+BF16 & NoNorm    & 3.70 & 0.00 & 0.00 \\
+BF16 & LayerNorm & 11.70 & 12.90 & 12.80 \\
+BF16 & RMSNorm   & 3.70 & 0.00 & 0.00 \\
+FP16 & NoNorm    & 0.40 & 0.00 & 0.00 \\
+FP16 & LayerNorm & 1.40 & 1.50 & 1.20 \\
+FP16 & RMSNorm   & 0.40 & 0.00 & 0.00 \\
+FP32 & all norms & 0.00 & 0.00 & 0.00 \\
+\bottomrule
+\end{tabular}
+\caption{Cross-hardware audit (Topology A, step 1, bias on, mean exact zeros per batch across 10 seeds, $98{,}304$ pre-activations/batch). LayerNorm centering zeros reproduce across RTX 4060, T4, and CPU; NoNorm and RMSNorm GEMM zeros appear only on the RTX 4060.}
+\label{tab:hw_audit}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/figure1.png}
+\caption{Bifurcation weight ($\hat V_{0,1}$) and batch ($\hat B_{0,1}$) proportion by precision and norm on RTX 4060, with 95\% Hoeffding/McDiarmid intervals ($s{=}1$ vs $s{=}0$, bias on). BF16 and FP16 reach $\hat V_{0,1}=1.0$ across all norms; batch bifurcation is near-total under BF16 BatchNorm1d/LayerNorm ($\ge 0.9999$) and FP16 BatchNorm1d ($1.0$), while FP16 LayerNorm reaches $\hat B_{0,1}=0.74$. (H1, H2)}
 \label{fig:one}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{../figures/figure2.pdf}
-\caption{Near-zero pre-activation histogram, LayerNorm versus RMSNorm (bias on, $s{=}1$ vs $s{=}0$, log count scale). LayerNorm concentrates more mass at exact zero than RMSNorm, especially in BF16. (H2)}
+\includegraphics[width=\linewidth]{figures/figure2.png}
+\caption{Near-zero pre-activation histogram, LayerNorm versus RMSNorm (bias on, $s{=}1$ vs $s{=}0$, log count scale). LayerNorm concentrates more mass at exact zero than RMSNorm in FP16 and BF16, whereas RMSNorm is slightly higher in FP32. (H2)}
 \label{fig:two}
 \end{figure}
 
 {\scriptsize
 \begin{longtable}{l l c c c c c c}
-\caption{Experiment 1 static Monte Carlo: bifurcation weight/batch proportions, confidence radii, exact-zero rate, and $\delta_{\mathrm{rel}}$ quartiles across precisions, norms, bias, and slopes.}\label{tab:exp1}\\
+\caption{Experiment 1 static Monte Carlo (RTX 4060): bifurcation weight/batch proportions, confidence radii, exact-zero rate, and $\delta_{\mathrm{rel}}$ quartiles across precisions, norms, bias, and slopes.}\label{tab:exp1}\\
 \toprule
-precision & norm & bias & $s$ & $\hat p_0$ & $\hat V_{0,s}$ (Hoff.) & $\hat B_{0,s}$ (McD.) & $\delta_{\rm rel}$ (q1/q2/q3) \\
+precision & norm & bias & $s$ & $\hat p_0$ & $\hat V_{0,s}$ (Hoeff.) & $\hat B_{0,s}$ (McD.) & $\delta_{\rm rel}$ (q1/q2/q3) \\
 \midrule
 \endfirsthead
 \toprule
-precision & norm & bias & $s$ & $\hat p_0$ & $\hat V_{0,s}$ (Hoff.) & $\hat B_{0,s}$ (McD.) & $\delta_{\rm rel}$ (q1/q2/q3) \\
+precision & norm & bias & $s$ & $\hat p_0$ & $\hat V_{0,s}$ (Hoeff.) & $\hat B_{0,s}$ (McD.) & $\delta_{\rm rel}$ (q1/q2/q3) \\
 \midrule
 \endhead
 \bottomrule
@@ -206,73 +229,76 @@ precision & norm & bias & $s$ & $\hat p_0$ & $\hat V_{0,s}$ (Hoff.) & $\hat B_{0
 \end{longtable}}
 
 \subsection{Experiment 2 --- coupled trajectory bifurcation and residual topology}\label{sec:exp2}
-For each of 27 cells (topology $\in\{\text{A, B, C}\}$, precision $\in\{\text{FP64, FP32, BF16}\}$, norm $\in\{\text{NoNorm, LayerNorm, RMSNorm}\}$), $R=10$ seeds each ran four coupled copies sharing $\theta_0$ and 200 shared minibatches: $s=0$ twice (determinism twin), $s=0.5$, $s=1$. Output: 108,000 step rows. Every seed has a finite $k^\star$, max twin L1 $=0$, no NaN in distance columns. See Table~\ref{tab:exp2}.
+For each of 27 cells (topology $\in\{\text{A, B, C}\}$, precision $\in\{\text{FP64, FP32, BF16}\}$---note that FP16 was not included in Experiment 2---and norm $\in\{\text{NoNorm, LayerNorm, RMSNorm}\}$; BatchNorm1d was omitted to focus on LayerNorm vs.\ RMSNorm), $R=10$ seeds each ran four coupled copies sharing $\theta_0$ and 200 shared minibatches: $s=0$ twice (determinism twin), $s=0.5$, $s=1$. Output: 108,000 step rows (27 cells $\times$ 10 seeds $\times$ 200 steps $\times$ 2 nonzero slopes compared against $s=0$). Every seed has a well-defined censored $k^\star\in\{1,\dots,201\}$, max twin L1 $=0$, and no NaN in distance columns. See Table~\ref{tab:exp2}.
 
 \textbf{Key results at step 200 ($s=1$ vs $s=0$):}
 \begin{itemize}
-\item BF16, LayerNorm, topology A: median $k^\star=1$, $D_1^{(200)}=11.81$.
-\item BF16, LayerNorm, topology B: median $k^\star=1$, $D_1^{(200)}=42.30$.
-\item BF16, LayerNorm, topology C: median $k^\star=201$ (never splits), $D_1^{(200)}=0$.
-\item BF16, NoNorm, topology B: median $k^\star=1$, $D_1^{(200)}=53.55$.
-\item FP64, all cells: median $k^\star=201$, $D_1^{(200)}=0$.
+\item BF16, LayerNorm, topology A: median $k^\star=1$, $D_1^{(200)}=11.81$ (10/10 seeds diverge; exact zeros fall from 12.9/batch at step 1 to a mean of 0.49/batch over steps 1--200, with 188/200 steps nonzero).
+\item BF16, LayerNorm, topology B: median $k^\star=1$, $D_1^{(200)}=42.30$ (10/10 seeds diverge).
+\item BF16, LayerNorm, topology C: median $k^\star=201$ (median never splits; 2/10 seeds diverge, seeds 6 and 9), $D_1^{(200)}=0$.
+\item BF16, NoNorm, topology B: median $k^\star=1$, $D_1^{(200)}=53.55$ (10/10 seeds diverge).
+\item FP64, all cells: median $k^\star=201$, $D_1^{(200)}=0$ (0/10 seeds diverge).
 \end{itemize}
-The on-highway residual B splits immediately under BF16 under every norm (median $k^\star=1$). The inside-branch Pre-Norm C resists bifurcation (median $k^\star=201$ in BF16), supporting H3: the identity skip path avoids the kink, delaying divergence. Every first positive L1 is aligned with an exact zero ($\min_{l,i}|z|=0$); the $s=0$ twin distance stays $0$ at every step.
+The on-highway residual B splits immediately under BF16 under every norm (10/10 seeds, median $k^\star=1$, median $D_1^{(200)}\in[41.97, 53.55]$). The inside-branch Pre-Norm C maintains median $k^\star=201$ and median $D_1^{(200)}=0$ across all BF16 norms, supporting H3 relative to Topology B. Comparing Topology C against the plain MLP (Topology A), however, shows that resistance cannot be attributed solely to the identity skip: without LayerNorm, diverging-seed counts are comparable between Topology A (NoNorm 3/10, RMSNorm 2/10) and Topology C (NoNorm 3/10, RMSNorm 3/10), and Topology C actually has larger upper-quartile divergence ($q_3=27.1237$ and $14.9103$ vs.\ Topology A's $0.7120$ and $0$). Under LayerNorm, Topology C diverges in 2/10 seeds vs.\ 10/10 in Topology A, reflecting both its identity skip and Pre-Norm placement (applying LayerNorm before $W_{l,1}$ rather than directly before ReLU as in Topology A). Every first positive L1 is aligned with an exact zero ($\min_{l,i}|z|=0$); the $s=0$ twin distance stays $0$ at every step.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \input{tables/table3}
-\caption{Experiment 2 coupled trajectories ($s = 1$ versus $s = 0$): median $k^\star$, $D_1^{(200)}$ median/IQR, and median gradient cosine at step 200 across precisions, norms, and topologies.}\label{tab:exp2}
+\caption{Experiment 2 coupled trajectories ($s = 1$ versus $s = 0$): median $k^\star$, $D_1^{(200)}$ median/IQR, and median gradient cosine at step 200 across precisions, norms, and topologies.}
+\label{tab:exp2}
 \end{table}
 
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{../figures/figure3.pdf}
+\includegraphics[width=\linewidth]{figures/figure3.png}
 \caption{Coupled L1 distance $D_1^{(k)}(s{=}1)$ and minimum $|z|$ versus step, for BF16 topology A (plain MLP, LayerNorm), mean over 10 seeds. Divergence begins at the first exact zero ($k^\star{=}1$). (H3)}
 \label{fig:three}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{../figures/figure4.pdf}
-\caption{BF16-only gradient cosine and $D_1^{(200)}$ by topology at step 200, zoomed so topology differences are visible. Topology C's identity skip preserves gradient flow; topologies A and B collapse toward the kink. Zero-height bars in Topology A (NoNorm, RMSNorm) and Topology C indicate median $D_1^{(200)} = 0$. (H3)}
+\includegraphics[width=\linewidth]{figures/figure4.png}
+\caption{BF16-only gradient cosine and $D_1^{(200)}$ by topology at step 200 ($s{=}1$ vs.\ $s{=}0$), zoomed so topology differences are visible. Topology B bifurcates under all norms (10/10 seeds), Topology A bifurcates in median only under LayerNorm (10/10 seeds), and Topology C stays at median $D_1^{(200)} = 0$ across all norms (with 2--3/10 seeds diverging and nonzero upper quartiles for NoNorm and RMSNorm in Table~\ref{tab:exp2}). (H3)}
 \label{fig:four}
 \end{figure}
 
 \subsection{Experiment 3 --- multi-epoch training stability and GELU control}\label{sec:exp3}
-The topology-C residual MLP was trained 10 epochs on MNIST: precision $\in\{\text{FP32, BF16}\}$, norm $\in\{\text{NoNorm, LayerNorm, RMSNorm}\}$, activation $\in\{\text{ReLU }s=0,0.5,1,\text{ GELU}\}$, $R=5$ paired seeds, batch 128, $\eta=0.01$. Output: per-epoch and per-run rows plus paired Wilcoxon tests against $s=0$. See Table~\ref{tab:exp3}.
+The topology-C residual MLP was trained 10 epochs on MNIST: precision $\in\{\text{FP32, BF16}\}$, norm $\in\{\text{NoNorm, LayerNorm, RMSNorm}\}$, activation $\in\{\text{ReLU }s=0,0.5,1,\text{ GELU}\}$, $R=5$ paired seeds, batch 128, $\eta=0.01$. Output: per-epoch and per-run rows plus two-sided paired Wilcoxon signed-rank tests computed directly from the per-run rows on both test accuracy (vs.\ $s=0$) and $\mathrm{TV}_\ell$ (vs.\ $s=0$ and vs.\ $s=0.5$). See Table~\ref{tab:exp3}.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
-\input{tables/table4}
-\caption{Experiment 3 final test accuracy, loss total variation, and paired Wilcoxon $p$-values versus ReLU ($s{=}0$) baseline, topology C, 10 epochs, $R{=}5$ paired seeds. (H2, H4)}\label{tab:exp3}
+\resizebox{\linewidth}{!}{\input{tables/table4}}
+\caption{Experiment 3 final test accuracy, loss total variation ($\mathrm{TV}_\ell$), and exact two-sided paired Wilcoxon $p$-values on test accuracy (vs.\ ReLU $s{=}0$) and $\mathrm{TV}_\ell$ (vs.\ ReLU $s{=}0$ and vs.\ ReLU $s{=}0.5$), topology C, 10 epochs, $R{=}5$ paired seeds. (H2, H4)}
+\label{tab:exp3}
 \end{table}
 
-\textbf{GELU vs ReLU $s=0.5$ (direct comparison, H4).} GELU directionally outperforms ReLU at $s=0.5$ across all six precision $\times$ norm cells: strictly lower loss total variation and strictly higher final test accuracy (Table~\ref{tab:exp3}). The paired Wilcoxon signed-rank test compares each activation against $s=0$; GELU vs. $s=0$ gives $p=0.0625$ for NoNorm/float32, LayerNorm/float32, LayerNorm/bfloat16, RMSNorm/float32, and RMSNorm/bfloat16, but $p=0.2500$ for NoNorm/bfloat16---the minimum mathematically possible two-sided Wilcoxon $p$-value with $R=5$ paired seeds is $2\cdot(1/2)^5=0.0625$, attained when one activation wins on all $5/5$ seeds. Direct GELU vs. ReLU($s=0.5$) comparisons are not available from the experimental data; all Wilcoxon tests are versus the $s=0$ baseline. This is directional support but underpowered. Representative final test accuracy (mean over seeds, FP32): ReLU $s=0$: $97.10/97.00/97.01$ (NoNorm/LayerNorm/RMSNorm); ReLU $s=0.5$: $97.10/97.00/97.01$; ReLU $s=1$: $97.10/97.00/97.01$; GELU: $97.31/97.17/97.22$. Representative loss total variation (FP32): ReLU $s=0$: $0.0389/0.0402/0.0402$; GELU: $0.0370/0.0381/0.0380$. GELU achieves strictly lower $\mathrm{TV}_\ell$ and strictly higher test accuracy than ReLU at $s=0.5$ across all six cells.
+\textbf{Normalization vs.\ NoNorm test accuracy (H2).} Table~\ref{tab:exp3} does \emph{not} support the second clause of H2 (that LayerNorm and RMSNorm buffer test accuracy relative to unnormalized networks). For ReLU in FP32, NoNorm achieves higher test accuracy ($97.10\%$) than both LayerNorm ($97.00\%$) and RMSNorm ($97.01\%$) across all slopes $s\in\{0,0.5,1\}$, and similarly beats both norms for FP32 GELU ($97.31\%$ vs.\ $97.17\%$ and $97.22\%$) while also achieving lower $\mathrm{TV}_\ell$ in FP32. In BF16, NoNorm again equals or exceeds both norms for ReLU ($s=0$: $96.05\%$ vs.\ $95.97\%/95.98\%$; $s=0.5$: $96.04\%$ vs.\ $95.95\%/95.98\%$; $s=1$: $96.00\%$ vs.\ $95.98\%/96.00\%$). Only for BF16 GELU do LayerNorm ($96.20\%$) and RMSNorm ($96.21\%$) exceed NoNorm ($96.11\%$).
 
-\begin{figure}[htbp]
+\textbf{GELU vs.\ ReLU $s=0.5$ (direct comparison, H4).} Direct paired tests from the per-run CSV confirm that GELU achieves strictly lower $\mathrm{TV}_\ell$ than ReLU at $s=0.5$ in \textbf{5/5 seeds across all six precision $\times$ norm cells}, yielding exact two-sided paired Wilcoxon $p=0.0625$ in every cell (Table~\ref{tab:exp3}, rightmost column). Because $2\cdot(1/2)^5=0.0625$ is the smallest mathematically attainable two-sided $p$-value with $R=5$ paired seeds, H4 has unanimous directional support across all six cells but remains underpowered to reject $H_0$ at $\alpha=0.05$. On final test accuracy vs.\ ReLU ($s=0$), GELU leads in five of six cells ($p=0.0625$), with BF16 NoNorm at $p=0.2500$ (3 wins, 2 ties). Representative final test accuracy (mean over seeds, FP32): ReLU $s=0$: $97.10/97.00/97.01$ (NoNorm/LayerNorm/RMSNorm); ReLU $s=0.5$: $97.10/97.00/97.01$; ReLU $s=1$: $97.10/97.00/97.01$; GELU: $97.31/97.17/97.22$. Representative loss total variation (FP32): ReLU $s=0$: $0.0389/0.0402/0.0402$; GELU: $0.0370/0.0381/0.0380$.
+
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{../figures/figure5.pdf}
-\caption{Loss total variation ($\mathrm{TV}_\ell$) and test accuracy, ReLU slopes versus GELU (averaged over norms and seeds). GELU directionally outperforms ReLU at $s{=}0.5$ but the paired test is underpowered ($R{=}5$, min Wilcoxon $p{=}0.0625$). (H4)}
+\includegraphics[width=\linewidth]{figures/figure5.png}
+\caption{Loss total variation ($\mathrm{TV}_\ell$) and test accuracy, ReLU slopes versus GELU (averaged over norms and seeds). GELU achieves strictly lower $\mathrm{TV}_\ell$ than ReLU at $s{=}0.5$ in 5/5 seeds across all six cells ($p{=}0.0625$ each), but the $R{=}5$ paired test is underpowered at $\alpha{=}0.05$. (H4)}
 \label{fig:five}
 \end{figure}
 
 \subsection{Baseline Reproduction Discrepancy Analysis}\label{sec:exp5}
-The Stage-2 baseline reproduction check (NeurIPS 2021 MLP protocol, CPU, PyTorch 2.14.1+cu130) measures an FP32 bifurcation weight proportion of $0.06$ ($12/200$ initializations; 12 of 20{,}000 impacted pairs) in the Monte Carlo arm with $M=200$ and $Q=100$, versus $0.025$ ($5/200$) for the same FP32 NoNorm bias-on cell in Experiment 1. The $0.06$ figure comes from the Stage-2 Monte Carlo cell, not from the 10 trajectory seeds: the trajectory seeds themselves stay at L1 distance 0 for all 200 steps except where an exact zero occurs, and the median $k^\star$ remains 201. The discrepancy arises because the Stage-2 script scores 12{,}800 images on CPU with one thread, whereas \citet{bertoin2021relu} score the full training set on GPU; the Stage-2 bias draw uses the \texttt{nn.Linear} default while \citet{bertoin2021relu} do not state a bias law; and the Stage-2 chain rule multiplies the incoming gradient by the proxy slope, whereas the original (pre-erratum) implementation assigned the slope directly. None of these procedural differences alone explains the gap from \citet{bertoin2021relu}'s published $\sim$35--45\% FP32 bifurcation proportion. A full-epoch extrapolation of the measured CPU pair rate ($12/20{,}000=0.0006$) over $Q=469$ batches of 128 gives $1-(1-0.0006)^{469}\approx0.245$, still below the 35--45\% band. The discrepancy is documented rather than tuned away.
+Our standalone baseline reproduction check (NeurIPS 2021 MLP protocol, CPU, PyTorch \texttt{2.15.0+cpu}) measures an FP32 bifurcation weight proportion of $0.06$ ($12/200$ initializations; 12 of 20{,}000 impacted pairs) in the Monte Carlo arm with $M=200$ and $Q=100$, versus $0.025$ ($5/200$) for the same FP32 NoNorm bias-on cell in Experiment 1. The $0.06$ figure comes from the baseline Monte Carlo cell, not from the 10 trajectory seeds: the trajectory seeds themselves stay at L1 distance 0 for all 200 steps except where an exact zero occurs, and the median $k^\star$ remains 201. Possible causes of the discrepancy include scoring 12{,}800 images on CPU with one thread rather than the full training set on GPU as in \citet{bertoin2021relu}; using PyTorch's \texttt{nn.Linear} default bias draw while \citet{bertoin2021relu} do not state a bias law; and multiplying the incoming gradient by the proxy slope rather than assigning the slope directly as in the original (pre-erratum) implementation. None of these procedural differences alone explains the gap from \citet{bertoin2021relu}'s published $\sim$35--45\% FP32 bifurcation proportion. A full-epoch extrapolation of the measured CPU pair rate ($12/20{,}000=0.0006$) over $Q=469$ batches of 128 gives $1-(1-0.0006)^{469}\approx0.245$, still below the 35--45\% band. The discrepancy is documented rather than tuned away.
 
 \section{Discussion}\label{sec:discussion}
-The four hypotheses are supported as follows. \textbf{H1:} Exact-zero collisions rise as the mantissa narrows---BF16 ($\hat p_0=2.99\times10^{-5}$) exceeds FP16 ($3.80\times10^{-6}$), which exceeds FP32 ($2.54\times10^{-9}$) and FP64 ($0$)---because BF16 pairs FP32's 8-bit exponent range with only a 7-bit mantissa, making subtractive cancellation $w^\top x+b=\mathtt{0.0}$ hit exact zero $2^3=8\times$ more coarsely than FP16 despite FP16's wider mantissa. \textbf{H2:} LayerNorm's mean subtraction $(x_i-\mu)$ centers pre-activations at zero and concentrates mass at the kink, raising $\hat p_0$ relative to RMSNorm's strictly positive scaling; this persists even with bias off ($1.12\times10^{-4}$ vs $1.13\times10^{-4}$ for LayerNorm), confirming that centering, not additive bias, drives exact-zero collisions. Both norms buffer test-accuracy loss relative to unnormalized networks. \textbf{H3:} Twin SGD runs stay bitwise-equal until the first exact zero; Topology C's identity skip path $I_d$ bypasses the kink entirely (median $k^\star=201$ in BF16), preserving gradient flow, whereas Topology B's on-highway residual ReLU places the second ReLU directly on the residual sum (median $k^\star=1$), allowing the Jacobian product to vanish. \textbf{H4:} GELU ($\mathrm{GELU}'(0)=0.5$) directionally outperforms ReLU at $s=0.5$ across all six precision $\times$ norm cells (lower loss total variation, higher test accuracy), but with $R=5$ paired seeds the minimum possible two-sided Wilcoxon $p$-value is $0.0625$, so H4 is underpowered to reject $H_0$ at $\alpha=0.05$.
+The four hypotheses are evaluated as follows. \textbf{H1 (supported with biases or centering; reverses without biases; kernel-dependent for NoNorm/RMSNorm):} On the RTX 4060 with biases enabled under NoNorm, exact-zero collisions rise as the mantissa narrows---BF16 ($\hat p_0=2.99\times10^{-5}$) exceeds FP16 ($3.80\times10^{-6}$), which exceeds FP32 ($2.54\times10^{-9}$) and FP64 ($0$)---because BF16's 7-bit mantissa makes subtractive cancellation $w^\top x+b=\mathtt{0.0}$ $2^3=8\times$ coarser than FP16. However, two qualifications are essential: (i) when biases are removed, BF16 $>$ FP16 reverses for NoNorm ($1.32\times10^{-8}$ vs.\ $6.92\times10^{-8}$) and RMSNorm ($1.83\times10^{-8}$ vs.\ $4.58\times10^{-8}$), potentially due to FP16 exponent underflow (an untested hypothesis), while holding for LayerNorm and BatchNorm1d; and (ii) our three-device hardware audit shows that NoNorm/RMSNorm GEMM zeros appear only on the RTX 4060's native BF16/FP16 GEMM (0 at step 1 on both Colab T4 and CPU), whereas LayerNorm and BatchNorm1d centering zeros reproduce across all three devices. \textbf{H2 (partially supported):} In FP16 and BF16, LayerNorm's mean subtraction $(x_i-\mu)$ centers pre-activations at zero and raises $\hat p_0$ relative to RMSNorm even with bias off ($1.12\times10^{-4}$ vs.\ $1.13\times10^{-4}$ for BF16 LayerNorm), and BatchNorm1d yields the highest exact-zero rate overall ($1.33\times10^{-3}$ in BF16); in FP32, however, LayerNorm has a slightly lower $\hat p_0$ than RMSNorm. Moreover, the test-accuracy clause of H2 is \emph{not} supported: in Table~\ref{tab:exp3}, NoNorm achieves equal or higher test accuracy than LayerNorm and RMSNorm across all ReLU settings (e.g., FP32 ReLU: $97.10\%$ vs.\ $97.00\%$ and $97.01\%$) and for FP32 GELU, with normalization improving test accuracy only for BF16 GELU. \textbf{H3 (supported in median against Topology B, with upper-quartile and Pre-Norm caveats):} Twin SGD runs stay bitwise-equal until the first exact zero; Topology C keeps median $k^\star=201$ in BF16, whereas Topology B splits immediately in 10/10 seeds ($k^\star=1$) because its on-highway ReLU gates the residual sum including $I_d$. However, Topology C still diverges in 2/10 BF16 LayerNorm seeds and 3/10 BF16 NoNorm/RMSNorm seeds (matching Topology A's 2--3/10 without LayerNorm and exceeding Topology A's upper-quartile $D_1^{(200)}$), so its stability under LayerNorm cannot be attributed solely to the identity skip and also reflects Pre-Norm placement. \textbf{H4 (directionally supported, underpowered):} GELU ($\mathrm{GELU}'(0)=0.5$) achieves strictly lower $\mathrm{TV}_\ell$ than ReLU at $s=0.5$ in 5/5 paired seeds across all six precision $\times$ norm cells (exact two-sided paired Wilcoxon $p=0.0625$ each), but with $R=5$ seeds ($p_{\min}=0.0625$) H4 is underpowered to reject $H_0$ at $\alpha=0.05$.
 
 \section{Limitations and Future Work}\label{sec:limitations}
-The study is scoped to MNIST with vanilla SGD ($\eta=0.01$, batch size 128) and fixed architecture widths. The $R=5$ paired-seed design imposes a hard statistical-power bound: the minimum possible two-sided Wilcoxon $p$-value is $2\cdot(1/2)^5=0.0625$, above the $\alpha=0.05$ threshold, so directional advantages cannot be confirmed as statistically significant. The 10-epoch horizon captures early training stability but not long-horizon convergence. Extending Topology C's inside-branch Pre-Norm residual FFN to full multi-head self-attention Transformers, and evaluating additional activations beyond ReLU and GELU, are left for future work.
+The study is scoped to MNIST with vanilla SGD ($\eta=0.01$, batch size 128) and fixed architecture widths. The $R=5$ paired-seed design in Experiment 3 imposes a hard statistical-power bound: the minimum possible two-sided Wilcoxon $p$-value is $2\cdot(1/2)^5=0.0625$, above $\alpha=0.05$, so additional seeds are required to establish statistical significance for H4. Our cross-hardware audit demonstrates that uncentered GEMM exact-zero rates depend on the GPU architecture and compiled kernel (RTX 4060 vs.\ T4 vs.\ CPU), so future low-precision AD studies should report hardware/kernel provenance alongside dtype. The 10-epoch horizon captures early training stability but not long-horizon convergence, Experiment 2 omits FP16, and BatchNorm1d was evaluated only in Experiment 1. Extending Topology C's inside-branch Pre-Norm residual FFN to full multi-head self-attention Transformers, decoupling Pre-Norm placement from the identity skip, testing the FP16 underflow hypothesis directly, and evaluating additional activations beyond ReLU and GELU are left for future work.
 
 \section{Conclusion}\label{sec:conclusion}
-Finite-precision arithmetic thickens the ReLU kink's measure-zero bifurcation zone into one of positive discrete volume. BF16 exhibits the highest exact-zero rate among the tested precisions ($2.99\times10^{-5}$), exceeding FP16 ($3.80\times10^{-6}$), FP32 ($2.54\times10^{-9}$), and FP64 ($0$), despite sharing FP32's exponent range, because its 7-bit mantissa makes subtractive cancellation $2^3=8\times$ coarser. LayerNorm raises exact-zero collisions relative to RMSNorm through mean subtraction, an effect that persists with bias off; both norms buffer test accuracy versus unnormalized networks. Topology C's inside-branch Pre-Norm residual FFN resists bifurcation far longer than Topology B's on-highway residual ReLU because its identity skip path bypasses the kink. GELU directionally outperforms ReLU at $s=0.5$ but the $R=5$ design is underpowered ($p\ge0.0625$). The NeurIPS 2021 baseline reproduction does not recover the published $\sim$35--45\% FP32 bifurcation proportion (we measure $0.025$ in Experiment 1 and $0.06$ in Stage-2); this discrepancy is documented rather than tuned away.
+Finite-precision arithmetic thickens the ReLU kink's measure-zero bifurcation zone into one of positive discrete volume, but the effect depends strongly on normalization, additive bias, and hardware kernel execution. On an RTX 4060 with biases enabled under NoNorm, BF16 exhibits the highest exact-zero rate among the tested precisions ($2.99\times10^{-5}$), exceeding FP16 ($3.80\times10^{-6}$), FP32 ($2.54\times10^{-9}$), and FP64 ($0$); however, without biases the BF16 $>$ FP16 ordering reverses for NoNorm ($1.32\times10^{-8}$ vs.\ $6.92\times10^{-8}$) and RMSNorm ($1.83\times10^{-8}$ vs.\ $4.58\times10^{-8}$), and cross-hardware auditing shows that NoNorm/RMSNorm GEMM zeros vanish at step 1 on both Colab T4 and CPU. By contrast, centering-driven zeros in LayerNorm and BatchNorm1d ($1.33\times10^{-3}$ in BF16) are hardware-invariant across RTX 4060, T4, and CPU and preserve BF16 $>$ FP16 with or without bias; in FP32, LayerNorm has a lower exact-zero rate than RMSNorm. Contrary to H2, neither LayerNorm nor RMSNorm improves absolute test accuracy over NoNorm for ReLU (improving accuracy only for BF16 GELU). Topology C's inside-branch Pre-Norm residual FFN resists median bifurcation far longer than Topology B's on-highway residual ReLU (median $k^\star=201$ vs.\ $1$), though 2--3/10 BF16 seeds still diverge and without LayerNorm its diverging-seed rate matches the plain MLP, indicating that LayerNorm stability reflects both Pre-Norm placement and the identity skip. GELU achieves strictly lower $\mathrm{TV}_\ell$ than ReLU at $s=0.5$ in 5/5 seeds across all six precision $\times$ norm cells ($p=0.0625$ each), providing unanimous directional support that remains underpowered at $\alpha=0.05$ with $R=5$. The NeurIPS 2021 baseline reproduction does not recover the published $\sim$35--45\% FP32 bifurcation proportion (we measure $0.025$ in Experiment 1 and $0.06$ in the CPU baseline Monte Carlo cell); this discrepancy is documented rather than tuned away.
 
 \section{Reproducibility Statement}\label{sec:reproducibility}
-All code, CSVs, tables, and figures live in the \texttt{relu-kink/} repository. Every number in this paper is read directly from the CSV logs under \texttt{results/}. Runners: \texttt{run\_exp0\_verify.py}, \texttt{run\_exp1\_monte\_carlo.py}, \texttt{run\_exp2\_trajectory.py}, \texttt{run\_exp3\_training.py}; tables/figures are regenerated by \texttt{build\_tables\_and\_figures.py}, which reads only the CSVs and fails on any missing required column. Experiments use deterministic seeding (Python, NumPy, PyTorch), a seeded DataLoader generator, and \texttt{torch.use\_deterministic\_algorithms(True)} where supported. Weights are drawn in FP32 then cast, so every precision of a seed shares the underlying draw. Experiment 2 was executed on a Google Colab T4 GPU; Experiments 1, 3, and 0 on an RTX 4060 laptop GPU. Bibliography entries and authors/years were checked against local PDFs.
+All code, CSVs, tables, and figures live in the \texttt{relu-kink/} repository at \url{https://github.com/Abhrajit-Gogoi/Relu-Kink-Emperical-research.git}. Every number in this paper is read directly from the CSV logs under \texttt{results/}. Runners: \texttt{run\_exp0\_verify.py}, \texttt{run\_exp1\_monte\_carlo.py}, \texttt{run\_exp2\_trajectory.py}, \texttt{run\_exp3\_training.py}, and \texttt{scripts/run\_hw\_audit.py}; tables/figures are regenerated by \texttt{scripts/build\_tables\_and\_figures.py}, which reads only the CSVs and verifies Figure~\ref{fig:four} and Table~\ref{tab:exp3} against raw runs. Experiments use deterministic seeding (Python, NumPy, PyTorch), a seeded DataLoader generator, and \texttt{torch.use\_deterministic\_algorithms(True)} where supported. Weights are drawn in FP32 then cast, so every precision of a seed shares the underlying draw. Hardware and software provenance: Experiments 0, 1, and 3 ran on an RTX 4060 laptop GPU (PyTorch \texttt{2.14.1+cu130}, CUDA 13.0, cuBLAS 13.0.0); 25 of 27 Experiment 2 cells ran on a Google Colab T4 GPU (PyTorch \texttt{2.14.1+cu130}, CUDA 13.0, cuBLAS 13.1.1), while the FP64 and FP32 NoNorm Topology A cells were reused verbatim from the CPU baseline trajectory run; the standalone baseline reproduction check (Section~\ref{sec:exp5}) ran on CPU under PyTorch \texttt{2.15.0+cpu}; and the three-device hardware audit (Table~\ref{tab:hw_audit}) ran on RTX 4060, Colab T4, and CPU under PyTorch \texttt{2.14.1+cu130}. Bibliography entries and authors/years were checked against local PDFs and online records.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
 
 \end{document}
-

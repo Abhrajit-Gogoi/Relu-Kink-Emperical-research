@@ -1,4 +1,4 @@
-\begin{thebibliography}{12}
+\begin{thebibliography}{13}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -37,6 +37,15 @@ Jan H{\"u}ckelheim, Harshitha Menon, William Moses, Bruce Christianson, Paul
   Hovland, and Laurent Hasco{\"e}t.
 \newblock Understanding automatic differentiation pitfalls, 2023.
 \newblock URL \url{https://arxiv.org/abs/2305.07546}.
+
+\bibitem[Ioffe and Szegedy(2015)]{ioffe2015batchnorm}
+Sergey Ioffe and Christian Szegedy.
+\newblock Batch normalization: Accelerating deep network training by reducing
+  internal covariate shift.
+\newblock In \emph{Proceedings of the 32nd International Conference on Machine
+  Learning}, volume~37 of \emph{Proceedings of Machine Learning Research},
+  pages 448--456, 2015.
+\newblock URL \url{https://arxiv.org/abs/1502.03167}.
 
 \bibitem[Lee et~al.(2020)Lee, Yu, Rival, and Yang]{lee2020nondifferentiable}
 Wonyeol Lee, Hangyeol Yu, Xavier Rival, and Hongseok Yang.
