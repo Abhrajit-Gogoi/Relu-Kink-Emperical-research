@@ -1,4 +1,4 @@
-"""Experiment 3: 20-epoch training stability with MLP and Micro-Transformer.
+"""Experiment 3: 10-epoch training stability with MLP and Micro-Transformer.
 
 Matrix:
 - Architectures: Residual MLP (Topology C) and 1-block Micro-Transformer

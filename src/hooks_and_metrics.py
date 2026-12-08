@@ -238,7 +238,7 @@ def linear_modules(model: nn.Module) -> list[nn.Linear]:
 
 
 def capture_grads(model: nn.Module, inputs: torch.Tensor, targets: torch.Tensor, slope: float) -> GradPack:
-    """One native-dtype forward and backward. Returns cloned per-layer gradients."""
+    """One native-dtype forward and backward. Returns cloned linear-layer gradients (excluding norm affine parameters)."""
     from src.models import set_slope
 
     set_slope(model, slope)

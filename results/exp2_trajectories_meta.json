@@ -36,8 +36,8 @@
     "RMSNorm"
   ],
   "batch_index_file": "results/reproduction_batch_indices.npy",
-  "csv": "results/exp2_trajectories_partial.csv",
-  "summary_csv": "results/exp2_summary_partial.csv",
+  "csv": "results/exp2_trajectories.csv",
+  "summary_csv": "results/exp2_summary.csv",
   "max_twin_l1": 0.0,
   "colab": true
 }

@@ -37,6 +37,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 RESULTS = Path("results")
 TABLES = Path("paper/tables")
 FIGURES = Path("figures")
+PAPER_FIGURES = Path("paper/figures")
 
 CSV_EXP0 = "exp0_verification.csv"
 CSV_EXP1 = "exp1_monte_carlo.csv"
@@ -136,7 +137,7 @@ def _tex_escape(text: str) -> str:
 
 def _write_table(path: Path, caption: str, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8", newline="")
+    path.write_text(body.rstrip("\n") + "\n", encoding="utf-8", newline="\n")
     print(f"[table] wrote {path}  ({caption})")
 
 
@@ -199,10 +200,10 @@ def build_table2(rows: list[dict]) -> str:
         rel_l2_parts = []
         for c in ("rel_l2_q1", "rel_l2_q2", "rel_l2_q3"):
             v = _f(r[c])
-            rel_l2_parts.append(v if v != "—" else "—")
+            rel_l2_parts.append(v if v != "--" else "--")
         rel_l2 = " / ".join(rel_l2_parts)
-        if rel_l2 == "— / — / —":
-            rel_l2 = "—"
+        if rel_l2 == "-- / -- / --":
+            rel_l2 = "--"
         body_lines.append(
             f"{_tex_escape(r['precision'])} & "
             f"{_tex_escape(r['norm'])} & "
@@ -223,7 +224,7 @@ def build_table2(rows: list[dict]) -> str:
 def build_table3(rows: list[dict]) -> str:
     sub = [r for r in rows if r["step_k"] == "200" and float(r["s"]) == 1.0]
     body_lines = [
-        "\\begin{tabular}{l l l c c c c}",
+        "\\begin{tabular}{l l l c c c}",
         "\\toprule",
         "precision & norm & topology & $k^\\star$ (median) & "
         "$D_1^{(200)}$ med (q1/q3) & cosine med \\\\",
@@ -360,7 +361,7 @@ WILCOXON_COLUMNS = (
 def write_exp3_wilcoxon_verified(results: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=WILCOXON_COLUMNS)
+        writer = csv.DictWriter(handle, fieldnames=WILCOXON_COLUMNS, lineterminator="\n")
         writer.writeheader()
         for row in results:
             out = {key: row[key] for key in WILCOXON_COLUMNS}
@@ -443,38 +444,12 @@ def _maybe_log(ax, values: list[float]) -> None:
         ax.set_yscale("log")
 
 
-# ---------------------------------------------------------------------------
-# Figure 1 — H3: representative single seed, topology A, NoNorm, s=1 vs s=0
-# ---------------------------------------------------------------------------
-
-def figure1(rows: list[dict]) -> None:
-    sub = [r for r in rows if r["record_type"] == "step"
-           and r["topology"] == "A" and r["norm"] == "NoNorm"]
-
-    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.2), sharex=True)
-    # Plot a single representative seed (seed 1) to show the exact bifurcation step.
-    seed = "1"
-    for prec in ["float64", "float32", "bfloat16"]:
-        cell = [r for r in sub if r["precision"] == prec
-                and r["seed"] == seed and float(r["s"]) == 1.0]
-        cell.sort(key=lambda r: int(r["step_k"]))
-        steps = [int(r["step_k"]) for r in cell]
-        l1 = [_to_float(r["traj_l1_dist"]) for r in cell]
-        zmin = [_to_float(r["min_abs_preact"]) for r in cell]
-        axes[0].plot(steps, l1, label=PREC_LABEL[prec], lw=1.6)
-        axes[1].plot(steps, zmin, label=PREC_LABEL[prec], lw=1.6)
-
-    axes[0].set_ylabel("$D_1^{(k)}(s{=}1)$  (seed 1)")
-    axes[1].set_ylabel("$z_{\\min}^{(k)}$  (seed 1)")
-    for ax in axes:
-        _style_axes(ax, "step $k$", ax.get_ylabel())
-    axes[0].legend(title="precision", fontsize=8, title_fontsize=9)
-    axes[1].legend(title="precision", fontsize=8, title_fontsize=9)
-    axes[0].set_yscale("log")
-    axes[1].set_yscale("log")
-    fig.tight_layout()
+def _save_figure(fig, stem: str) -> None:
+    """Save a figure as vector PDF to figures/ and high-DPI PNG to paper/figures/."""
     FIGURES.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURES / "figure1.pdf")
+    PAPER_FIGURES.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIGURES / f"{stem}.pdf")
+    fig.savefig(PAPER_FIGURES / f"{stem}.png", dpi=300)
     plt.close(fig)
 
 
@@ -519,11 +494,10 @@ def figure_bar_chart(rows: list[dict]) -> None:
         ax.set_ylabel(ylabel)
         ax.set_ylim(0, 1)
         _style_axes(ax, "precision", ylabel)
-    axes[0].legend(title="norm", fontsize=8, title_fontsize=9, ncol=2)
+    axes[0].legend(title="norm", fontsize=8, title_fontsize=9, ncol=2,
+                   bbox_to_anchor=(0.5, 1.02), loc="lower center")
     fig.tight_layout()
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURES / "figure1.pdf")
-    plt.close(fig)
+    _save_figure(fig, "figure1")
 
 
 # ---------------------------------------------------------------------------
@@ -558,9 +532,7 @@ def figure2(rows: list[dict]) -> None:
         _maybe_log(ax, all_vals)
     axes[0].legend(fontsize=7)
     fig.tight_layout()
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURES / "figure2.pdf")
-    plt.close(fig)
+    _save_figure(fig, "figure2")
 
 
 # ---------------------------------------------------------------------------
@@ -595,9 +567,7 @@ def figure3(rows: list[dict]) -> None:
     axes[0].legend(fontsize=9)
     axes[1].legend(fontsize=9)
     fig.tight_layout()
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURES / "figure3.pdf")
-    plt.close(fig)
+    _save_figure(fig, "figure3")
 
 
 # ---------------------------------------------------------------------------
@@ -635,8 +605,7 @@ def figure4(rows: list[dict]) -> None:
 
     axes[0].legend(title="norm", fontsize=8, title_fontsize=9)
     fig.tight_layout()
-    fig.savefig(FIGURES / "figure4.pdf")
-    plt.close(fig)
+    _save_figure(fig, "figure4")
 
 
 def _figure4_series(rows: list[dict]) -> tuple[list[str], dict[tuple, tuple[float, float, dict]]]:
@@ -709,10 +678,10 @@ def verify_figure4(summary_rows: list[dict], step_rows: list[dict], table_path: 
             prefix = f"bfloat16 & {norm} & {topo} &"
             matches = [line for line in lines if line.startswith(prefix)]
             if len(matches) != 1:
-                raise SystemExit(f"figure4 gate failed: no unique Table 4 row for {prefix}")
+                raise SystemExit(f"figure4 gate failed: no unique Table 5 (paper/tables/table3.tex) row for {prefix}")
             cells = [cell.strip() for cell in matches[0].removesuffix("\\\\").split("&")]
             if len(cells) != 6:
-                raise SystemExit(f"figure4 gate failed: unexpected Table 4 row shape: {matches[0]}")
+                raise SystemExit(f"figure4 gate failed: unexpected Table 5 (paper/tables/table3.tex) row shape: {matches[0]}")
             l1_med = _f(summary_row["l1_median"], ".4f")
             l1_q1 = _f(summary_row["l1_q1"], ".4f")
             l1_q3 = _f(summary_row["l1_q3"], ".4f")
@@ -720,7 +689,7 @@ def verify_figure4(summary_rows: list[dict], step_rows: list[dict], table_path: 
             expected_l1 = "0" if expected_l1 == "0.0000" else expected_l1
             if cells[4] != expected_l1 or cells[5] != f"{bar_cos:.4f}":
                 raise SystemExit(
-                    "figure4 gate failed: Table 4 cells "
+                    "figure4 gate failed: Table 5 (paper/tables/table3.tex) cells "
                     f"[{cells[4]!r}, {cells[5]!r}] != plotted [{expected_l1!r}, {f'{bar_cos:.4f}'!r}]"
                 )
     print(f"[verify] every figure4 bar matches its s=1.0 row in {table_path}")
@@ -757,10 +726,10 @@ def figure5(rows: list[dict]) -> None:
         ax.set_xticklabels([ACT_LABEL[a] for a in act_order], rotation=20, ha="right", fontsize=8)
         ax.set_ylabel(ylabel)
         _style_axes(ax, "activation", ylabel)
-    axes[0].legend(title="precision", fontsize=8, title_fontsize=9)
+    axes[0].legend(title="precision", fontsize=8, title_fontsize=9,
+                   bbox_to_anchor=(0.5, 1.02), loc="lower center")
     fig.tight_layout()
-    fig.savefig(FIGURES / "figure5.pdf")
-    plt.close(fig)
+    _save_figure(fig, "figure5")
 
 
 # ---------------------------------------------------------------------------
@@ -774,12 +743,16 @@ def main() -> None:
     parser.add_argument("--results", default="results", help="results directory")
     parser.add_argument("--tables", default="paper/tables", help="tables output directory")
     parser.add_argument("--figures", default="figures", help="figures output directory")
+    parser.add_argument(
+        "--paper-figures", default="paper/figures", help="paper figures output directory"
+    )
     args = parser.parse_args()
 
-    global RESULTS, TABLES, FIGURES
+    global RESULTS, TABLES, FIGURES, PAPER_FIGURES
     RESULTS = Path(args.results)
     TABLES = Path(args.tables)
     FIGURES = Path(args.figures)
+    PAPER_FIGURES = Path(args.paper_figures)
 
     # Load + validate all CSVs (gate: fail fast if a required column is missing).
     df0 = _load(CSV_EXP0)
