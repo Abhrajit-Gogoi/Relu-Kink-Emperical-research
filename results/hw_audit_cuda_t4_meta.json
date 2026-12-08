@@ -1,0 +1,82 @@
+{
+  "audit": "run_hw_audit.py",
+  "timestamp_utc": "2026-12-08T05:54:35Z",
+  "python_version": "3.13.16",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "torch_version": "2.14.1+cu130",
+  "torchvision_version": "0.29.1+cu130",
+  "cuda_available": true,
+  "torch_version_cuda": "13.0",
+  "cudnn_version": 92801,
+  "cublas_version": "13.1.1",
+  "nvidia_driver_version": "580.82.07",
+  "torch_cuda_arch_list": [
+    "sm_75",
+    "sm_80",
+    "sm_86",
+    "sm_90",
+    "sm_100",
+    "sm_120"
+  ],
+  "cuda_build": true,
+  "mkl_available": true,
+  "device": "cuda",
+  "device_name": "Tesla T4",
+  "device_capability": "7.5",
+  "device_total_memory_gb": 14.56,
+  "multi_processor_count": 40,
+  "cuda_bf16_supported": true,
+  "flags_before_seed_everything": {
+    "cuda.matmul.allow_tf32": false,
+    "cudnn.allow_tf32": true,
+    "cudnn.deterministic": false,
+    "cudnn.benchmark": false,
+    "cuda.matmul.allow_bf16_reduced_precision_reduction": true,
+    "cuda.matmul.allow_fp16_reduced_precision_reduction": true,
+    "deterministic_algorithms": false,
+    "float32_matmul_precision": "highest",
+    "torch_num_threads": 1
+  },
+  "flags_after_seed_everything": {
+    "cuda.matmul.allow_tf32": false,
+    "cudnn.allow_tf32": false,
+    "cudnn.deterministic": true,
+    "cudnn.benchmark": false,
+    "cuda.matmul.allow_bf16_reduced_precision_reduction": true,
+    "cuda.matmul.allow_fp16_reduced_precision_reduction": true,
+    "deterministic_algorithms": true,
+    "float32_matmul_precision": "highest",
+    "torch_num_threads": 1
+  },
+  "seed_everything_info": {
+    "seed": 0,
+    "deterministic": true,
+    "deterministic_error": null
+  },
+  "device_tag": "cuda_t4",
+  "m": 10,
+  "q": 10,
+  "seeds": 10,
+  "batch_index_file": "results/reproduction_batch_indices.npy",
+  "exp1_precisions": [
+    "bfloat16",
+    "float16"
+  ],
+  "exp1_norms": [
+    "NoNorm",
+    "LayerNorm",
+    "RMSNorm",
+    "BatchNorm1d"
+  ],
+  "exp2_precisions": [
+    "bfloat16",
+    "float16",
+    "float32"
+  ],
+  "exp2_norms": [
+    "NoNorm",
+    "LayerNorm",
+    "RMSNorm"
+  ],
+  "csv": "results/hw_audit_cuda_t4.csv"
+}

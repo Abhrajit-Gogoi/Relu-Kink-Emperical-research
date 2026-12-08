@@ -6,7 +6,8 @@
 
 No existing `results/*.csv` produced by the study was overwritten. New outputs are
 `results/hw_audit_*.csv`, `results/hw_audit_*_meta.json`, and
-`results/exp3_wilcoxon_verified.csv`. Nothing was committed.
+`results/exp3_wilcoxon_verified.csv`. The review fixes were committed as `2cb49e2`;
+the T4 audit outputs and follow-up updates are in a second local commit.
 
 ---
 
@@ -82,24 +83,32 @@ have zero exact zeros at `m = 10, q = 10`, while BF16 `LayerNorm` remains at
 ### 1.4 Colab T4 comparison
 
 `results/exp2_trajectories.csv` already contains the T4 stage-4 run with the same
-seeds and batch row. Step 1, `s = 1`:
+seeds and batch row, and the T4 audit (`results/hw_audit_cuda_t4.csv`) reproduces its
+step-1 counts exactly. Step 1, `s = 1`:
 
 | Precision | Norm | T4 zeros (10 seeds) | T4 zeros/batch | RTX 4060 zeros/batch |
 | :--- | :--- | ---: | ---: | ---: |
 | BF16 | NoNorm | 0 | 0.00 | 3.70 |
 | BF16 | LayerNorm | 129 | 12.90 | 11.70 |
 | BF16 | RMSNorm | 0 | 0.00 | 3.70 |
+| FP16 | NoNorm | 0 | 0.00 | 0.40 |
+| FP16 | LayerNorm | 15 | 1.50 | 1.40 |
+| FP16 | RMSNorm | 0 | 0.00 | 0.40 |
 
-LayerNorm agrees across devices; unnormalized and RMS-normalized BF16 pre-activations
-do not. Over all 200 steps the T4 still produces almost no `NoNorm`/`RMSNorm` zeros:
-`NoNorm` 3 zeros in 2,000 batch-steps (0.0015/batch; seeds 4, 8, 10 at steps 78, 68,
+The T4 Experiment 1 block shows the same pattern with bias on: BF16 `NoNorm` and
+`RMSNorm` have `p̂₀ = 0`, BF16 `LayerNorm` has 1.2553e-04 (12.34/batch), FP16
+`NoNorm`/`RMSNorm` have 0, and FP16 `LayerNorm` has 1.5157e-05 (1.49/batch). The
+T4 `LayerNorm` rates agree with the RTX 4060 (BF16 1.1759e-04, FP16 1.4648e-05) and
+CPU (BF16 1.2512e-04, FP16 1.4954e-05), while the unnormalized/RMS cells do not.
+Over the full 200-step trajectory the T4 produces almost no `NoNorm`/`RMSNorm`
+zeros: `NoNorm` 3 in 2,000 batch-steps (0.0015/batch; seeds 4, 8, 10 at steps 78, 68,
 149), `RMSNorm` 4 (0.0020/batch; seeds 2, 6, 9, 10), versus `LayerNorm` 981
 (0.4905/batch, at least one zero in 188/200 steps and all 10 seeds from step 1).
 On the T4 at step 1, BF16 `NoNorm`/`RMSNorm` `min|z|` ranged from 8.57e-07 to
 1.99e-05, i.e. close to zero but never exactly zero.
 
-The T4 Experiment 2 matrix does not contain FP16 (it ran BF16/FP32/FP64), so a T4
-FP16 comparison requires the audit script below.
+The T4 Experiment 2 matrix does not contain FP16 (it ran BF16/FP32/FP64); the FP16
+rows above come from the T4 audit described in §1.7, not from stage 4.
 
 ### 1.5 CPU audit (same build, device CPU)
 
@@ -112,9 +121,9 @@ The CPU block ran on the same `torch 2.14.1+cu130` / Python 3.14.3 build with
 | BF16 | NoNorm | 0 | 0.00 | 3.70 | 0.00 |
 | BF16 | LayerNorm | 128 | 12.80 | 11.70 | 12.90 |
 | BF16 | RMSNorm | 0 | 0.00 | 3.70 | 0.00 |
-| FP16 | NoNorm | 0 | 0.00 | 0.40 | n/a |
-| FP16 | LayerNorm | 12 | 1.20 | 1.40 | n/a |
-| FP16 | RMSNorm | 0 | 0.00 | 0.40 | n/a |
+| FP16 | NoNorm | 0 | 0.00 | 0.40 | 0.00 |
+| FP16 | LayerNorm | 12 | 1.20 | 1.40 | 1.50 |
+| FP16 | RMSNorm | 0 | 0.00 | 0.40 | 0.00 |
 | FP32 | all | 0 | 0.00 | 0.00 | 0.00 |
 
 The bias-on Experiment 1 block on CPU shows the same split. BF16 `LayerNorm` is
@@ -130,9 +139,12 @@ This is the clean three-way separation: LayerNorm/BatchNorm zeros are produced b
 elementwise centering and are device-independent; NoNorm/RMSNorm zeros are produced
 by GEMM accumulation and appear only with native BF16/FP16 GEMMs on the RTX 4060.
 The CPU oneDNN path and the T4's emulated BF16 both agree at zero step-1 zeros for
-those cells.
+those cells. The T4 audit's FP16 block follows the same split: 0 `NoNorm`, 15
+`LayerNorm` (1.50/batch), 0 `RMSNorm`.
 
-### 1.6 Metadata recorded by the RTX 4060 audit
+### 1.6 Metadata recorded by the hardware audits
+
+RTX 4060 (`results/hw_audit_cuda_rtx4060_meta.json`):
 
 | Field | Value |
 | :--- | :--- |
@@ -147,25 +159,43 @@ those cells.
 | bf16 / fp16 reduced-precision reduction | true / true |
 | Deterministic algorithms (after `seed_everything`) | true |
 
-The arch list has no `sm_89`, so the RTX 4060 cannot execute an sm_89-specific image;
+T4 (`results/hw_audit_cuda_t4_meta.json`, timestamp `2026-12-08T05:54:35Z`):
+
+| Field | Value |
+| :--- | :--- |
+| Platform | Linux 6.6.159, Python 3.13.16 |
+| PyTorch / torchvision | 2.14.1+cu130 / 0.29.1+cu130 |
+| CUDA / cuDNN / cuBLAS | 13.0 / 92801 / 13.1.1 |
+| NVIDIA driver | 580.82.07 |
+| GPU | Tesla T4, capability 7.5, 14.56 GB, 40 SMs |
+| Compiled arch list | sm_75, sm_80, sm_86, sm_90, sm_100, sm_120 |
+| `cuda_bf16_supported` | true (PyTorch support flag; the T4 executes BF16 by emulation) |
+| TF32 matmul (after `seed_everything`) | false |
+| bf16 / fp16 reduced-precision reduction | true / true |
+| Deterministic algorithms (after `seed_everything`) | true |
+
+The RTX arch list has no `sm_89`, so the RTX 4060 cannot execute an sm_89-specific image;
 it runs a compatible lower-arch image (most likely sm_86 SASS) or JIT-compiled PTX.
 The T4 (capability 7.5) executes `sm_75` SASS and emulates BF16. This is the most plausible
 cause of the `NoNorm`/`RMSNorm` difference: those zeros come from GEMM accumulation,
 whose rounding depends on the compiled kernel. LayerNorm zeros come from the
 elementwise `x − mean` centering and reproduce on all three devices.
 
-The T4 metadata (`results/exp2_trajectories_meta.json`) records
+The older stage-4 metadata (`results/exp2_trajectories_meta.json`) records
 `torch 2.14.1+cu130`, Python 3.13.16, `colab: true`, but leaves `device_name` empty
 and points `csv` at `results/exp2_trajectories_partial.csv` even though
 `results/exp2_trajectories.csv` is the complete file. This is a metadata-bookkeeping
-defect, not a data defect; the provenance is also recoverable from the Colab run
-itself. The RTX audit metadata now carries the previously missing `cublas_version`,
-`nvidia_driver_version`, and `torch_cuda_arch_list` fields.
+defect, not a data defect. `results/hw_audit_cuda_t4_meta.json` now carries the
+authoritative T4 device and build fields, and the RTX audit metadata carries the
+previously missing `cublas_version`, `nvidia_driver_version`, and
+`torch_cuda_arch_list` fields.
 
 ### 1.7 Exact Colab T4 audit command
 
 `scripts/run_hw_audit.py` prints this command; it uses the Colab CLI's `exec` over
-stdin and downloads both outputs:
+stdin and downloads both outputs. The command was executed on 2026-12-08 and produced
+`results/hw_audit_cuda_t4.csv` (50 rows: 32 Experiment 1 and 18 Experiment 2) and
+`results/hw_audit_cuda_t4_meta.json`.
 
 ```bash
 colab new -s relu-hw-audit --gpu T4
@@ -178,8 +208,15 @@ colab download -s relu-hw-audit /content/relu-kink-audit/results/hw_audit_cuda_t
 colab stop -s relu-hw-audit
 ```
 
-Because `scripts/run_hw_audit.py` is new and uncommitted, the repository clone does
-not contain it; the `colab upload` line is required until the script is pushed.
+Because commit `2cb49e2` is local only, the repository clone did not contain
+`scripts/run_hw_audit.py`; the run therefore used the `colab upload` line. The script
+is now tracked in the local repository, and pushing the commits removes that step.
+
+The run's metadata left `cublas_version` null because the lookup searched only
+`torch/lib`, while Colab keeps cuBLAS in the system CUDA path. The script now falls
+back to `ctypes.util.find_library("cublas")`, and the field was filled from that
+library (`cublasGetVersion` = 130101, recorded as `13.1.1`). The CSV was not rerun or
+altered; only the metadata field was completed.
 
 ---
 
@@ -279,26 +316,29 @@ lists the audit script. Provenance checks performed for this report:
 
 | File | Change |
 | :--- | :--- |
-| `scripts/run_hw_audit.py` | new cross-hardware audit; metadata, side-by-side table, Colab command |
+| `scripts/run_hw_audit.py` | new cross-hardware audit; metadata, side-by-side table, Colab command, system-cuBLAS fallback |
 | `scripts/build_tables_and_figures.py` | `compute_exp3_wilcoxon`, verified CSV, metric-labelled Table 4, s=1.0 `figure4`, `verify_figure4` |
 | `results/hw_audit_cuda_rtx4060.csv`, `_meta.json` | RTX 4060 audit output (denominator corrected before finalizing) |
 | `results/hw_audit_cpu.csv`, `_meta.json` | CPU audit output (see §1.5) |
+| `results/hw_audit_cuda_t4.csv`, `_meta.json` | T4 audit output (50 rows: 32 Exp. 1 + 18 Exp. 2) and T4 build metadata |
+| `results/review_fixes_report.md` | this verification report |
 | `results/exp3_wilcoxon_verified.csv` | 48 paired tests with wins/ties/median diff/method |
 | `paper/tables/table4.tex` | regenerated with labelled p-value columns |
 | `paper/tables/table1.tex`–`table3.tex` | regenerated; only line-ending differences from HEAD |
 | `figures/figure4.pdf` | regenerated with s = 1.0 bars |
 | `paper/figures/figure4.png` | regenerated from the corrected PDF for the manuscript build |
-| `README.md` | H1–H4 statuses, environment history, audit pipeline, device caveat |
+| `README.md` | H1–H4 statuses, environment history, audit pipeline, device caveat, T4 results |
 
 Pre-existing working-tree changes in `paper/main.tex`, `paper/main.pdf`,
 `paper/main.bbl`, `paper/page_pngs/`, and `paper/page_txt/` were left untouched.
-Nothing was committed.
+The review fixes are committed as `2cb49e2`; the T4 audit outputs, cuBLAS fallback,
+and the T4 report/README updates are in a follow-up local commit. Nothing has been
+pushed.
 
 ## 6. Remaining actions
 
-1. Run the Colab T4 command in §1.7 and copy `hw_audit_cuda_t4.csv` and its metadata
-   into `results/`; this adds the T4 FP16 cells and records the T4 build metadata
-   (the BF16 comparison is already available from the stage-4 trajectory run).
+1. Push the two local commits (`2cb49e2` and the T4 follow-up); neither is on the
+   remote yet.
 2. Optionally add seeds to Experiment 3 if a significant H4 test at α = 0.05 is
    required; five paired seeds cannot produce p < 0.0625.
 3. Recompile `paper/main.pdf` so the corrected `figure4.png` and Table 4 appear in the

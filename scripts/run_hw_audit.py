@@ -112,6 +112,23 @@ def _cublas_version() -> str | None:
                     continue
     except Exception:
         pass
+    # Colab and system CUDA installs keep cuBLAS outside torch/lib.
+    try:
+        import ctypes
+        import ctypes.util
+
+        path = ctypes.util.find_library("cublas")
+        if path:
+            library = ctypes.CDLL(path)
+            value = ctypes.c_int()
+            function = getattr(library, "cublasGetVersion", None) or getattr(
+                library, "cublasGetVersion_v2", None
+            )
+            if function is not None and function(ctypes.byref(value)) == 0 and value.value:
+                raw = int(value.value)
+                return f"{raw // 10000}.{(raw // 100) % 100}.{raw % 100}"
+    except Exception:
+        pass
     return None
 
 
