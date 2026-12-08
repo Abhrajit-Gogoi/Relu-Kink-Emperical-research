@@ -1,0 +1,82 @@
+{
+  "audit": "run_hw_audit.py",
+  "timestamp_utc": "2026-12-08T05:27:55Z",
+  "python_version": "3.14.3",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "torch_version": "2.14.1+cu130",
+  "torchvision_version": "0.29.1+cu130",
+  "cuda_available": true,
+  "torch_version_cuda": "13.0",
+  "cudnn_version": 92400,
+  "cublas_version": "13.0.0",
+  "cuda_build": true,
+  "mkl_available": true,
+  "device": "cpu",
+  "device_name": "",
+  "device_capability": "",
+  "device_total_memory_gb": "",
+  "multi_processor_count": "",
+  "cuda_bf16_supported": true,
+  "flags_before_seed_everything": {
+    "cuda.matmul.allow_tf32": false,
+    "cudnn.allow_tf32": true,
+    "cudnn.deterministic": false,
+    "cudnn.benchmark": false,
+    "cuda.matmul.allow_bf16_reduced_precision_reduction": true,
+    "cuda.matmul.allow_fp16_reduced_precision_reduction": true,
+    "deterministic_algorithms": false,
+    "float32_matmul_precision": "highest",
+    "torch_num_threads": 16
+  },
+  "flags_after_seed_everything": {
+    "cuda.matmul.allow_tf32": false,
+    "cudnn.allow_tf32": false,
+    "cudnn.deterministic": true,
+    "cudnn.benchmark": false,
+    "cuda.matmul.allow_bf16_reduced_precision_reduction": true,
+    "cuda.matmul.allow_fp16_reduced_precision_reduction": true,
+    "deterministic_algorithms": true,
+    "float32_matmul_precision": "highest",
+    "torch_num_threads": 1
+  },
+  "seed_everything_info": {
+    "seed": 0,
+    "deterministic": true,
+    "deterministic_error": null
+  },
+  "device_tag": "cpu",
+  "m": 10,
+  "q": 10,
+  "seeds": 10,
+  "batch_index_file": "results/reproduction_batch_indices.npy",
+  "exp1_precisions": [
+    "bfloat16",
+    "float16"
+  ],
+  "exp1_norms": [
+    "NoNorm",
+    "LayerNorm",
+    "RMSNorm",
+    "BatchNorm1d"
+  ],
+  "exp2_precisions": [
+    "bfloat16",
+    "float16",
+    "float32"
+  ],
+  "exp2_norms": [
+    "NoNorm",
+    "LayerNorm",
+    "RMSNorm"
+  ],
+  "csv": "results/hw_audit_cpu.csv",
+  "nvidia_driver_version": "617.42",
+  "torch_cuda_arch_list": [
+    "sm_75",
+    "sm_80",
+    "sm_86",
+    "sm_90",
+    "sm_100",
+    "sm_120"
+  ]
+}

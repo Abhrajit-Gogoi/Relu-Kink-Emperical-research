@@ -11,10 +11,10 @@ Over the real numbers $\mathbb{R}$, the bifurcation zone—parameters at which b
 
 | ID | Hypothesis | Outcome | Key Quantitative Finding |
 | :--- | :--- | :--- | :--- |
-| **H1** | Exact-zero collisions and bifurcation volume rise as the mantissa narrows; $\mathrm{BF16}$ ($p = 7, e = 8$) exceeds $\mathrm{FP32}$ and $\mathrm{FP16}$ despite sharing $\mathrm{FP32}$'s exponent range. | **Supported** | On `NoNorm` (`bias=on`, $s = 1$ vs. $s = 0$): $\mathrm{BF16}$ ($\hat{p}_0 = 2.99 \times 10^{-5}$, $\hat{B} = 0.9436$) $>$ $\mathrm{FP16}$ ($3.80 \times 10^{-6}$, $\hat{B} = 0.3133$) $\gg$ $\mathrm{FP32}$ ($2.54 \times 10^{-9}$, $\hat{B} = 0.00025$) $>$ $\mathrm{FP64}$ ($0$). |
-| **H2** | $\mathrm{LayerNorm}$ raises the exact-zero rate relative to $\mathrm{RMSNorm}$ via mean subtraction $(x_i - \mu)$; both norms buffer test accuracy versus unnormalized networks. | **Supported** | In $\mathrm{BF16}$, $\mathrm{LayerNorm}$ yields $\hat{p}_0 = 1.12 \times 10^{-4}$ (`bias=on`) and $1.13 \times 10^{-4}$ (`bias=off`), whereas $\mathrm{RMSNorm}$ drops from $2.99 \times 10^{-5}$ (`bias=on`) to $1.83 \times 10^{-8}$ (`bias=off`), confirming centering drives exact-zero collisions. |
-| **H3** | Twin SGD runs stay bitwise-equal until the first exact zero; an inside-branch Pre-Norm residual FFN (Topology C) resists bifurcation longer than an on-highway residual $\mathrm{ReLU}$ (Topology B). | **Supported** | All $s = 0$ determinism twins maintain $D_1 = 0$ at every step. In $\mathrm{BF16}$, Topology B splits immediately (median $k^\star = 1$, $D_1^{(200)} = 41.97$–$53.55$), while Topology C's identity skip resists bifurcation (median $k^\star = 201$, $D_1^{(200)} = 0$). |
-| **H4** | Smooth $\mathrm{GELU}$ ($\mathrm{GELU}'(0) = 0.5$) yields lower step-to-step loss total variation ($\mathrm{TV}_\ell$) than $\mathrm{ReLU}$ at matching slope $s = 0.5$. | **Directionally supported (underpowered)** | $\mathrm{GELU}$ achieves strictly lower $\mathrm{TV}_\ell$ and strictly higher final test accuracy across all 6 precision $\times$ norm cells, but with $R = 5$ paired seeds the minimum possible two-sided Wilcoxon $p$-value is $2 \cdot (1/2)^5 = 0.0625$, above $\alpha = 0.05$. |
+| **H1** | Exact-zero collisions and bifurcation volume rise as the mantissa narrows; $\mathrm{BF16}$ ($p = 7, e = 8$) exceeds $\mathrm{FP32}$ and $\mathrm{FP16}$ despite sharing $\mathrm{FP32}$'s exponent range. | **Supported with biases or centering; reverses without biases; NoNorm/RMSNorm zeros are kernel-dependent** | With biases (`NoNorm`, `bias=on`, $s = 1$ vs. $s = 0$): $\mathrm{BF16}$ ($\hat{p}_0 = 2.99 \times 10^{-5}$, $\hat{B} = 0.9436$) $>$ $\mathrm{FP16}$ ($3.80 \times 10^{-6}$, $\hat{B} = 0.3133$) $\gg$ $\mathrm{FP32}$ ($2.54 \times 10^{-9}$, $\hat{B} = 0.00025$) $>$ $\mathrm{FP64}$ ($0$). Without biases the order reverses: `NoNorm` $\mathrm{FP16}$ $6.92 \times 10^{-8}$ $>$ $\mathrm{BF16}$ $1.32 \times 10^{-8}$, and `RMSNorm` $\mathrm{FP16}$ $4.58 \times 10^{-8}$ $>$ $\mathrm{BF16}$ $1.83 \times 10^{-8}$. The cross-hardware audit isolates the remaining gap: $\mathrm{BF16}$ `NoNorm`/`RMSNorm` step-1 zeros are $37$ ($3.70$/batch) on the RTX 4060 but $0$ on CPU and on the T4 stage-4 run, whereas `LayerNorm` gives $117$/$128$/$129$ on RTX/CPU/T4. The `NoNorm`/`RMSNorm` zeros come from native-BF16 GEMM accumulation, not from the Exp. 1/Exp. 2 code; the audit's T4 FP16 block is still pending. |
+| **H2** | $\mathrm{LayerNorm}$ raises the exact-zero rate relative to $\mathrm{RMSNorm}$ via mean subtraction $(x_i - \mu)$; both norms buffer test accuracy versus unnormalized networks. | **Partially supported** | $\mathrm{LayerNorm} > \mathrm{RMSNorm}$ in $\mathrm{BF16}$ ($1.12 \times 10^{-4}$ vs. $2.99 \times 10^{-5}$, `bias=on`) and $\mathrm{FP16}$ ($1.41 \times 10^{-5}$ vs. $3.78 \times 10^{-6}$), but the order reverses in $\mathrm{FP32}$ ($2.03 \times 10^{-9}$ vs. $2.54 \times 10^{-9}$; `bias=off`: $1.53 \times 10^{-9}$ vs. $1.42 \times 10^{-8}$). Test-accuracy buffering is **not supported for ReLU**: mean final accuracy is slightly lower with norms ($\mathrm{BF16}$ `NoNorm` $96.05$ vs. `LayerNorm` $95.97$ and `RMSNorm` $95.98$; $\mathrm{FP32}$ $97.10$ vs. $97.00$ and $97.01$). Only $\mathrm{BF16}$ GELU improves with norms ($96.11 \to 96.20$ / $96.21$). |
+| **H3** | Twin SGD runs stay bitwise-equal until the first exact zero; an inside-branch Pre-Norm residual FFN (Topology C) resists bifurcation longer than an on-highway residual $\mathrm{ReLU}$ (Topology B). | **Supported in median vs. Topology B; caveats** | All $s = 0$ determinism twins maintain $D_1 = 0$ at every step. In $\mathrm{BF16}$, Topology B splits immediately (median $k^\star = 1$, $D_1^{(200)} = 41.97$–$53.55$), while Topology C's identity skip resists bifurcation (median $k^\star = 201$, median $D_1^{(200)} = 0$). Caveats: upper-quartile divergence is nonzero under $\mathrm{BF16}$ `NoNorm`/`RMSNorm` (Topology C $D_1^{(200)}$ q3 $= 27.12$ / $14.91$; Topology A `NoNorm` q3 $= 0.71$), and Topology C also moves the norm inside the branch (Pre-Norm), so C vs. A mixes residual topology with norm placement. |
+| **H4** | Smooth $\mathrm{GELU}$ ($\mathrm{GELU}'(0) = 0.5$) yields lower step-to-step loss total variation ($\mathrm{TV}_\ell$) than $\mathrm{ReLU}$ at matching slope $s = 0.5$. | **Directionally supported (underpowered)** | $\mathrm{GELU}$ has strictly lower $\mathrm{TV}_\ell$ in $5/5$ paired seeds in all six precision $\times$ norm cells (two-sided exact paired Wilcoxon $p = 0.0625$); on final test accuracy GELU leads in five of six cells (BF16 `NoNorm`: $3$ wins, $2$ ties, $p = 0.25$). With $R = 5$ seeds the minimum possible two-sided $p$-value is $2 \cdot (1/2)^5 = 0.0625$, above $\alpha = 0.05$. |
 
 **Baseline Reproduction Note:** Our Stage-2 NeurIPS 2021 $\mathrm{FP32}$ baseline check measured $\hat{V}_{0,1} = 0.06$ ($12/200$ initializations) versus $0.025$ ($5/200$) in Experiment 1 (`FP32 NoNorm bias-on`), below [Bertoin et al. (2021)](https://arxiv.org/abs/2106.12915)'s published $\sim 35$–$45\%$ proportion. This discrepancy is documented transparently in Section 5.5 of the manuscript rather than retuned away.
 
@@ -30,7 +30,7 @@ Over the real numbers $\mathbb{R}$, the bifurcation zone—parameters at which b
 ```text
 src/            determinism, ProxyReLU, ExplicitLayerNorm/RMSNorm/BatchNorm1d, models, metrics
 tests/          Experiment 0 unit tests (test_activations.py)
-scripts/        experiment runners (run_exp0..3) and table/figure builder (build_tables_and_figures.py)
+scripts/        experiment runners (run_exp0..3, run_hw_audit) and table/figure builder (build_tables_and_figures.py)
 results/        tracked CSV logs from all experiments
 figures/        generated vector PDF figures (Figures 1–5)
 paper/          LaTeX manuscript (main.tex, main.bbl, main.pdf)
@@ -42,7 +42,7 @@ references.bib
 
 ## Environment & Reproduction
 
-Python 3.10+. Experiments 0, 1, and 3 were executed on an RTX 4060 laptop GPU (`torch==2.14.1+cu130`, `torchvision==0.29.1+cu130`), Experiment 2 on a Google Colab T4 GPU, and the Stage-2 baseline reproduction check on single-threaded CPU (`torch==2.14.1+cu130`).
+Python 3.10+. Experiment 0 and the Stage-2 baseline reproduction (Experiment 1 `--mode reproduction`, Experiment 2 `--mode reproduction`) ran on single-threaded CPU with `torch==2.15.0+cpu`; Experiment 1 (`--mode full`) and Experiment 3 ran on an RTX 4060 laptop GPU with `torch==2.14.1+cu130` / `torchvision==0.29.1+cu130`; Experiment 2 (`--mode stage4`) ran on a Google Colab T4 GPU with `torch==2.14.1+cu130` and Python 3.13.16. The cross-hardware audit's CPU block used the same `torch==2.14.1+cu130` build with `--device cpu` and one thread; the older Stage-2 reproduction used the separate `torch==2.15.0+cpu` build. The T4 has no native BF16 tensor cores, so BF16 cells are not bitwise portable across devices; `scripts/run_hw_audit.py` records the PyTorch/CUDA/cuBLAS build, GPU capability, and the `allow_tf32`, `allow_bf16_reduced_precision_reduction`, and `allow_fp16_reduced_precision_reduction` flags, and writes `results/hw_audit_<device_tag>.csv` plus a metadata JSON.
 
 ```bash
 pip install torch==2.14.1+cu130 torchvision==0.29.1+cu130 --index-url https://download.pytorch.org/whl/cu130
@@ -75,6 +75,10 @@ python scripts/run_exp2_trajectory.py --mode stage4
 # 4. Experiment 3: 10-epoch training stability & GELU control (Topology C)
 python scripts/run_exp3_training.py
 
+# 4b. Cross-hardware zero-rate audit (RTX 4060, CPU, or a Colab T4)
+python scripts/run_hw_audit.py --device cuda
+python scripts/run_hw_audit.py --device cpu
+
 # 5. Regenerate all figures and LaTeX tables directly from results/*.csv
 python scripts/build_tables_and_figures.py
 
@@ -89,6 +93,7 @@ cd paper && pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex ma
 - Every proxy slope reloads identical initial parameters and normalization buffers.
 - `ExplicitLayerNorm`, `ExplicitRMSNorm`, and `ExplicitBatchNorm1d` perform reductions in the input dtype (`keep_native_dtype=True`, $\varepsilon = 10^{-5}$).
 - Gradient equality is tested via `torch.equal` on native tensors; $\ell_1$, $\ell_2$, and cosine metrics are promoted to `float64`.
+- Exact-zero rates for FP16/BF16 matrix products are kernel- and device-dependent: a CPU BLAS upcast, an emulated-BF16 T4 GEMM, and a native-BF16 Ada GEMM can round differently. Cross-device claims therefore rely on `results/hw_audit_<device_tag>.csv`, not on reusing one device's $\hat{p}_0$.
 - All manuscript numbers, tables, and figures are generated directly from `results/*.csv`.
 
 ## Citation & References
