@@ -494,9 +494,10 @@ def figure_bar_chart(rows: list[dict]) -> None:
         ax.set_ylabel(ylabel)
         ax.set_ylim(0, 1)
         _style_axes(ax, "precision", ylabel)
-    axes[0].legend(title="norm", fontsize=8, title_fontsize=9, ncol=2,
-                   bbox_to_anchor=(0.5, 1.02), loc="lower center")
-    fig.tight_layout()
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, title="norm", loc="upper center", ncol=4,
+               bbox_to_anchor=(0.5, 1.05), fontsize=8, title_fontsize=9, frameon=True)
+    fig.tight_layout(rect=[0, 0, 1, 0.90])
     _save_figure(fig, "figure1")
 
 
@@ -726,9 +727,25 @@ def figure5(rows: list[dict]) -> None:
         ax.set_xticklabels([ACT_LABEL[a] for a in act_order], rotation=20, ha="right", fontsize=8)
         ax.set_ylabel(ylabel)
         _style_axes(ax, "activation", ylabel)
-    axes[0].legend(title="precision", fontsize=8, title_fontsize=9,
-                   bbox_to_anchor=(0.5, 1.02), loc="lower center")
-    fig.tight_layout()
+
+    # Zoom the accuracy axis so the ~1% FP32-vs-BF16 gap and ~0.2% GELU-vs-ReLU
+    # gap are clearly visible (truncated y-axis, cf. Figure 5 caption).
+    acc_means = []
+    for prec in ("float32", "bfloat16"):
+        for act in act_order:
+            vals = [r["_acc"] for r in run_rows
+                    if r["precision"] == prec and r["activation"] == act and r["_acc"] is not None]
+            if vals:
+                acc_means.append(float(np.mean(vals)))
+    if acc_means:
+        lo = np.floor((min(acc_means) - 0.5) * 2) / 2
+        hi = np.ceil((max(acc_means) + 0.5) * 2) / 2
+        axes[1].set_ylim(lo, hi)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, title="precision", loc="upper center", ncol=2,
+               bbox_to_anchor=(0.5, 1.05), fontsize=8, title_fontsize=9, frameon=True)
+    fig.tight_layout(rect=[0, 0, 1, 0.90])
     _save_figure(fig, "figure5")
 
 

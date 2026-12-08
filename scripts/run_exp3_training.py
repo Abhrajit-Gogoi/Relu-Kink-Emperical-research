@@ -378,8 +378,7 @@ def run_training(
             epoch=epoch, steps_per_epoch=steps_per_epoch, progress_every=progress_every
         )
 
-        # Compute step-level gradient cosine for this epoch's last step
-        # (We capture gradient after the last batch of the epoch)
+        # Compute epoch-to-epoch gradient cosine evaluated on a fixed reference minibatch (batch_indices[-1]) at the end of each epoch.
         model.train()  # Need train mode for gradients
         sample_batch = batch_indices[-1]
         inputs = train_images.index_select(0, sample_batch).to(device=device, dtype=dtype)
