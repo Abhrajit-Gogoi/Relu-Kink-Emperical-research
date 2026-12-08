@@ -399,9 +399,9 @@ def build_table4(rows: list[dict], verified: list[dict]) -> str:
     body_lines = [
         "\\begin{tabular}{l l l c c c c c}",
         "\\toprule",
-        "norm & precision & activation & test acc (\\%) & $\\mathrm{TV}_\\ell$ & "
-        "$p$ (acc, vs $s{=}0$) & $p$ ($\\mathrm{TV}_\\ell$, vs $s{=}0$) & "
-        "$p$ ($\\mathrm{TV}_\\ell$, vs $s{=}0.5$) \\\\",
+        "norm & precision & activation & test acc (\\%) & $\\mathrm{TV}_\\ell^{\\mathrm{epoch}}$ & "
+        "$p$ (acc, vs $s{=}0$) & $p$ ($\\mathrm{TV}_\\ell^{\\mathrm{epoch}}$, vs $s{=}0$) & "
+        "$p$ ($\\mathrm{TV}_\\ell^{\\mathrm{epoch}}$, vs $s{=}0.5$) \\\\",
         "\\midrule",
     ]
     for key in sorted(cells):
@@ -448,8 +448,9 @@ def _save_figure(fig, stem: str) -> None:
     """Save a figure as vector PDF to figures/ and high-DPI PNG to paper/figures/."""
     FIGURES.mkdir(parents=True, exist_ok=True)
     PAPER_FIGURES.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURES / f"{stem}.pdf")
-    fig.savefig(PAPER_FIGURES / f"{stem}.png", dpi=300)
+    fig.savefig(FIGURES / f"{stem}.pdf", bbox_inches="tight", pad_inches=0.05)
+    fig.savefig(PAPER_FIGURES / f"{stem}.png", dpi=300,
+                bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
 
 
@@ -715,7 +716,7 @@ def figure5(rows: list[dict]) -> None:
 
     for i, ax in enumerate(axes):
         metric = "_tv" if i == 0 else "_acc"
-        ylabel = r"$\mathrm{TV}_\ell$" if i == 0 else "test accuracy (%)"
+        ylabel = r"$\mathrm{TV}_\ell^{\mathrm{epoch}}$" if i == 0 else "test accuracy (%)"
         for prec in ("float32", "bfloat16"):
             means = []
             for act in act_order:
