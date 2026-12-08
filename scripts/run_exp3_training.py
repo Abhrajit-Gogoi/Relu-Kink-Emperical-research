@@ -115,68 +115,6 @@ def make_batch_indices(n_items: int, n_batches: int, batch_size: int, seed: int)
     return permutation[:needed].view(n_batches, batch_size).to(torch.long)
 
 
-def build_model(
-    arch: str,
-    seed: int,
-    dtype: torch.dtype,
-    norm: str,
-    activation_name: str,
-    slope: float | None,
-    with_bias_and_shift: bool,
-    keep_native_dtype: bool,
-    device: torch.device,
-) -> nn.Module:
-    """Build model with given architecture and activation."""
-    seed_everything(seed)
-
-    if arch == "mlp":
-        model = ResidualFFNNet(
-            topology="C",
-            in_features=MLP_CONFIG["in_features"],
-            width=MLP_CONFIG["width"],
-            n_classes=MLP_CONFIG["n_classes"],
-            depth=MLP_CONFIG["depth"],
-            s=0.0 if slope is not None else 0.0,  # placeholder, will be set below
-            norm=norm,
-            with_bias_and_shift=with_bias_and_shift,
-            keep_native_dtype=keep_native_dtype,
-        )
-    elif arch == "transformer":
-        model = MicroTransformer(
-            s=0.0 if slope is not None else 0.0,  # placeholder
-            norm=norm,
-            with_bias_and_shift=with_bias_and_shift,
-            keep_native_dtype=keep_native_dtype,
-            d_model=TRANSFORMER_CONFIG["d_model"],
-            n_heads=TRANSFORMER_CONFIG["n_heads"],
-            d_ff=TRANSFORMER_CONFIG["d_ff"],
-            n_classes=TRANSFORMER_CONFIG["n_classes"],
-            depth=TRANSFORMER_CONFIG["depth"],
-        )
-    else:
-        raise ValueError(f"Unknown architecture: {arch}")
-
-    initialize_kaiming_(model)
-
-    if dtype != torch.float32 or device.type != "cpu":
-        model.to(device=device, dtype=dtype)
-
-    # Set activation
-    if slope is not None:
-        set_slope(model, slope)
-    else:
-        # Replace ProxyReLU with GELU
-        for module in model.modules():
-            if isinstance(module, torch.nn.Module) and module.__class__.__name__ == "ProxyReLU":
-                # We need to replace the module. This is tricky with nn.Module.
-                # Instead, we'll use a different approach: build with a flag.
-                pass
-        # For GELU, we need a different model builder. Let's handle this separately.
-        raise NotImplementedError("GELU replacement not yet implemented in this builder")
-
-    return model
-
-
 def build_model_with_activation(
     arch: str,
     seed: int,
@@ -273,6 +211,7 @@ def train_one_epoch(
     """Train for one epoch. Returns (mean_loss, accuracy_pct, exact_zero_count)."""
     model.train()
     tracker.reset()
+    tracker.recording = True
     total_loss = 0.0
     total_correct = 0
     total_samples = 0
@@ -378,6 +317,10 @@ def run_training(
             epoch=epoch, steps_per_epoch=steps_per_epoch, progress_every=progress_every
         )
 
+        # Record training-only exact-zero rate before any test/gradient-pass forward hooks fire.
+        tracker.recording = False
+        epoch_exact_zero_rate = tracker.exact_zeros / max(1, tracker.total_elements)
+
         # Compute epoch-to-epoch gradient cosine evaluated on a fixed reference minibatch (batch_indices[-1]) at the end of each epoch.
         model.train()  # Need train mode for gradients
         sample_batch = batch_indices[-1]
@@ -404,9 +347,6 @@ def run_training(
 
         # Test evaluation
         test_loss, test_acc = evaluate(model, test_images, test_labels, dtype, device)
-
-        # Exact zero rate for this epoch
-        epoch_exact_zero_rate = tracker.exact_zeros / max(1, tracker.total_elements)
 
         epoch_logs.append({
             "epoch": epoch,
@@ -504,7 +444,7 @@ def checkpoint_results(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", choices=("mnist", "fashion"), default="mnist")
-    parser.add_argument("--arch", choices=("mlp", "transformer", "both"), default="both")
+    parser.add_argument("--arch", choices=("mlp", "transformer", "both"), default="mlp")
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--batch-seed", type=int, default=0)

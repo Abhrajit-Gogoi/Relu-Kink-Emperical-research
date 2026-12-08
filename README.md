@@ -73,7 +73,7 @@ python scripts/run_exp1_monte_carlo.py --mode full
 python scripts/run_exp2_trajectory.py --mode stage4
 
 # 4. Experiment 3: 10-epoch training stability & GELU control (Topology C)
-python scripts/run_exp3_training.py
+python scripts/run_exp3_training.py --arch mlp
 
 # 4b. Cross-hardware zero-rate audit (RTX 4060, CPU, or a Colab T4)
 python scripts/run_hw_audit.py --device cuda
@@ -98,4 +98,4 @@ cd paper && pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex ma
 
 ## Citation & References
 
-All primary references cited in the manuscript are cataloged in [`references.bib`](references.bib) (including [Bertoin et al., 2021](https://arxiv.org/abs/2106.12915); [Bolte & Pauwels, 2021](https://arxiv.org/abs/1909.10300); [Lee et al., 2020](https://arxiv.org/abs/2006.06903); [Lee, Park, & Aiken, 2023](https://arxiv.org/abs/2301.13370); [Park, Chun, & Lee, 2024](https://openreview.net/forum?id=8vKknbgXxf); [Hückelheim et al., 2023](https://arxiv.org/abs/2305.07546); [Yang et al., 2023](https://arxiv.org/abs/2302.04351); [Martorella et al., 2023](https://zenodo.org/records/8173692); [Ba et al., 2016](https://arxiv.org/abs/1607.06450); [Zhang & Sennrich, 2019](https://arxiv.org/abs/1910.07467); [Hendrycks & Gimpel, 2016](https://arxiv.org/abs/1606.08415); and [Salmani et al., 2024](https://arxiv.org/abs/2410.10553)). Third-party papers are not vendored in this repository.
+All primary references cited in the manuscript are cataloged in [`references.bib`](references.bib) (including [Bertoin et al., 2021](https://arxiv.org/abs/2106.12915); [Bolte & Pauwels, 2021](https://arxiv.org/abs/1909.10300); [Lee et al., 2020](https://arxiv.org/abs/2006.06903); [Lee, Park, & Aiken, 2023](https://arxiv.org/abs/2301.13370); [Park, Chun, & Lee, 2024](https://openreview.net/forum?id=8vKknbgXxf); [Hückelheim et al., 2023](https://arxiv.org/abs/2305.07546); [Yang et al., 2023](https://arxiv.org/abs/2302.04351); [Martorella et al., 2023](https://zenodo.org/records/8173692); [Ba et al., 2016](https://arxiv.org/abs/1607.06450); [Zhang & Sennrich, 2019](https://arxiv.org/abs/1910.07467); [Hendrycks & Gimpel, 2016](https://arxiv.org/abs/1606.08415); [Ioffe & Szegedy, 2015](https://arxiv.org/abs/1502.03167); and [Salmani et al., 2024](https://arxiv.org/abs/2410.10553)). Third-party papers are not vendored in this repository.
